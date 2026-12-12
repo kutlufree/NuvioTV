@@ -142,14 +142,14 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
 
     private fun image(key: String, i: Int, j: Int, kind: Int, url: String?, w: Int, h: Int) {
         if (url == null || cache[key] != null || !pending.add(key)) return
-        val snapshot = rows
+        val snapshot = signature
         scope.launch(Dispatchers.IO) {
             val request = ImageRequest.Builder(context).data(url).size(w, h).allowHardware(false).build()
             val src = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
             val out = src?.let { crop(it, w, h) }
             queueEvent {
                 pending.remove(key)
-                if (out != null && snapshot === rows) upload(key, i, j, kind, out)
+                if (out != null && snapshot === signature) upload(key, i, j, kind, out)
             }
         }
     }

@@ -24,8 +24,8 @@ struct Row { title: u32, cards: Vec<Card>, col: usize, scroll: f32 }
 struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 4], menu: usize, sel: usize, mt: [u32; 3], ma: f32 }
 static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 4], menu: 0, sel: 0, mt: [0; 3], ma: 0.0 });
 
-const VS: &str = "attribute vec2 p;uniform vec4 r;uniform vec2 s;varying vec2 u;void main(){u=p;vec2 q=(r.xy+p*r.zw)/s*2.0-1.0;gl_Position=vec4(q.x,-q.y,0.0,1.0);}";
-const FS: &str = "precision mediump float;varying vec2 u;uniform sampler2D t;uniform vec4 r;uniform vec4 c;uniform float m;\
+const VS: &str = "attribute vec2 p;uniform mediump vec4 r;uniform vec2 s;varying vec2 u;void main(){u=p;vec2 q=(r.xy+p*r.zw)/s*2.0-1.0;gl_Position=vec4(q.x,-q.y,0.0,1.0);}";
+const FS: &str = "precision mediump float;varying vec2 u;uniform sampler2D t;uniform mediump vec4 r;uniform vec4 c;uniform float m;\
 void main(){float R=14.0;vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+R;float e=length(max(d,0.0))-R;\
 float a=1.0-smoothstep(-1.0,1.0,e);vec4 o=m>0.5?texture2D(t,u)*c.a:vec4(c.rgb*c.a,c.a);\
 if(m>1.5){o=vec4(c.a)*smoothstep(-5.0,-3.0,e);}gl_FragColor=o*a;}";
