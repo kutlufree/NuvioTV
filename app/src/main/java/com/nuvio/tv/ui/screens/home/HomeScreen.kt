@@ -394,7 +394,16 @@ fun HomeScreen(
                                 onCatalogItemLongPress = onCatalogItemLongPress
                             )
 
-                            HomeLayout.MODERN -> ModernHomeRoute(
+                            HomeLayout.MODERN -> if (com.nuvio.tv.ui.rust.Native.available) com.nuvio.tv.ui.rust.RustHome(
+                                rows = uiState.catalogRows,
+                                watching = uiState.continueWatchingItems,
+                                onOpen = onNavigateToDetailStable,
+                                onHold = onCatalogItemLongPress,
+                                onResume = onContinueWatchingClickStable,
+                                onRestart = onContinueWatchingStartFromBeginningStable,
+                                onRemove = onRemoveContinueWatchingStable,
+                                modifier = Modifier.fillMaxSize()
+                            ) else ModernHomeRoute(
                                 viewModel = viewModel,
                                 uiState = uiState,
                                 onNavigateToDetail = onNavigateToDetailStable,

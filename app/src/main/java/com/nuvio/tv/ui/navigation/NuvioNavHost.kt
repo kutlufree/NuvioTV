@@ -288,6 +288,7 @@ private fun PlaybackNavHost(
                 }
             }
 
+            com.nuvio.tv.ui.rust.Native.nav = { navController.navigate(it) }
             HomeScreen(
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     val heroBackdrop = HeroBackdropState.consumeAndClear()
