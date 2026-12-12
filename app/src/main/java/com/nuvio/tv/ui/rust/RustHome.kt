@@ -20,9 +20,10 @@ import javax.microedition.khronos.opengles.GL10
 
 private class Item(val key: String, val title: String, val poster: String?, val wide: String?, val desc: String,
     val open: () -> Unit, val hold: (() -> Unit)?, val menu: List<Pair<String, () -> Unit>>)
-private class Line(val name: String, val items: List<Item>)
+private class Line(val name: String, val items: List<Item>, val hero: Boolean = false)
 
 object Native {
+    var homeActive by mutableStateOf(false)
     var nav: (String) -> Unit = {}
     @JvmStatic external fun menu(count: Int)
     val available = runCatching { System.loadLibrary("nuviorust") }.isSuccess
@@ -73,7 +74,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private fun rebuild() {
         cache.values.forEach { GLES20.glDeleteTextures(1, intArrayOf(it.first), 0) }
         cache.clear(); pending.clear()
-        rows.forEachIndexed { i, r -> Native.row(i, r.items.size) }
+        rows.forEachIndexed { i, r -> Native.row(i, if (r.hero) -r.items.size else r.items.size) }
         fixed.forEach { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
         fixed.clear()
         listOf("Ara", "Ana Sayfa", "Kitaplık", "Ayarlar").forEachIndexed { n, s -> fixed += texture(0, n, 4, label(s, 220, 60)) }
@@ -89,10 +90,18 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     }
 
     private fun load(focusRow: Int, focusCol: Int) {
-        for (i in focusRow..minOf(focusRow + 1, rows.lastIndex)) {
+        for (i in focusRow..minOf(focusRow + 2, rows.lastIndex)) {
             val r = rows[i]
             put("t$i", i, 0, 3) { text(r.name, "", 800, 50, 36f) }
             val c = if (i == focusRow) focusCol else 0
+            if (r.hero) {
+                for (j in maxOf(c - 1, 0)..minOf(c + 1, r.items.lastIndex)) {
+                    val m = r.items[j]
+                    image("h$j", i, j, 1, m.wide, 1304, 400)
+                    put("hi$j", i, j, 2) { text(m.title, m.desc, 1000, 160, 34f) }
+                }
+                continue
+            }
             for (j in maxOf(c - 2, 0)..minOf(c + 8, r.items.lastIndex)) {
                 val m = r.items[j]
                 image("p$i:$j", i, j, 0, m.poster, 250, 375)
@@ -178,6 +187,8 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         return out
     }
 
+    private var lastMove = 0L
+
     private fun current() = rows.getOrNull(row)?.items?.getOrNull(col)
 
     private fun showMenu(list: List<Pair<String, () -> Unit>>) {
@@ -212,11 +223,14 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             KeyEvent.KEYCODE_DPAD_RIGHT -> 3
             else -> return super.onKeyDown(code, event)
         }
+        // basılı tutunca kartlar tek tek geçsin
+        if (event.repeatCount > 0 && event.eventTime - lastMove < 190) return true
+        lastMove = event.eventTime
         val focus = Native.key(dir)
         when {
             focus >= 1_000_000 -> menuSel = focus - 1_000_000
             focus <= -100 -> tab = -100 - focus
-            focus < 0 -> return super.onKeyDown(code, event)
+            focus < 0 -> return true
             else -> {
                 tab = -1
                 row = focus / 1000; col = focus % 1000
@@ -278,7 +292,14 @@ fun RustHome(
             Item(m.id, m.name + "   " + head, m.poster, m.backdropUrl ?: m.poster, m.description.orEmpty(),
                 { onOpen(m.id, m.apiType, r.addonBaseUrl) }, { onHold(m, r.addonBaseUrl) }, emptyList())
         })
-    }).filter { it.items.isNotEmpty() }.take(12)
+    }).filter { it.items.isNotEmpty() }.take(12).let { all ->
+        val first = rows.firstOrNull { it.items.isNotEmpty() }
+        if (first == null) all else listOf(Line("", all.first { it.name == first.catalogName }.items.take(6), true)) + all
+    }
+    DisposableEffect(Unit) {
+        Native.homeActive = true
+        onDispose { Native.homeActive = false }
+    }
     AndroidView(
         modifier = modifier,
         factory = { HomeView(it).apply { post { requestFocus() } } },
