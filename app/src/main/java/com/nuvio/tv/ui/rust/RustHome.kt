@@ -52,6 +52,8 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private val pending = HashSet<String>()
 
     init {
+        android.util.Log.i("RustHome", "nuvio rust ekrani acildi")
+        setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(this)

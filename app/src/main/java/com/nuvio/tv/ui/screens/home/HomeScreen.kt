@@ -262,6 +262,24 @@ fun HomeScreen(
         }
     }
 
+    // Rust ana ekranı Compose yükleme kapısını beklemez
+    if (uiState.homeLayout == HomeLayout.MODERN && com.nuvio.tv.ui.rust.Native.available &&
+        uiState.catalogRows.any { it.items.isNotEmpty() }
+    ) {
+        LaunchedEffect(startupLoadingState) { startupLoadingState?.complete = true }
+        com.nuvio.tv.ui.rust.RustHome(
+            rows = uiState.catalogRows,
+            watching = uiState.continueWatchingItems,
+            onOpen = onNavigateToDetailStable,
+            onHold = onCatalogItemLongPress,
+            onResume = onContinueWatchingClickStable,
+            onRestart = onContinueWatchingStartFromBeginningStable,
+            onRemove = onRemoveContinueWatchingStable,
+            modifier = Modifier.fillMaxSize()
+        )
+        return
+    }
+
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
