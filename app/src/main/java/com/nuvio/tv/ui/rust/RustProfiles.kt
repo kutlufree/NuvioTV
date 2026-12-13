@@ -50,6 +50,7 @@ private class ProfilesView(context: Context) : GLSurfaceView(context), GLSurface
 
     init {
         Fonts.load(context)
+        force720p()
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true

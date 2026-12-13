@@ -39,6 +39,7 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
 
     init {
         Fonts.load(context)
+        force720p()
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true

@@ -37,3 +37,7 @@ internal fun fadeEdgesAlpha(bmp: Bitmap, leftFadeRatio: Float = 0.45f, bottomFad
         c.drawRect(0f, 0f, w, h, p)
     }
 }
+
+internal fun android.opengl.GLSurfaceView.force720p() {
+    holder.setFixedSize(1280, 720)
+}

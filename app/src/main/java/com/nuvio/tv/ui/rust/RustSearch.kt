@@ -60,6 +60,7 @@ private class SearchView(context: Context) : GLSurfaceView(context), GLSurfaceVi
 
     init {
         Fonts.load(context)
+        force720p()
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true

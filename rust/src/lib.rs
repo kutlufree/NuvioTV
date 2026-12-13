@@ -126,6 +126,11 @@ unsafe fn quadc(s: &State, loc: &[i32; 5], x: f32, y: f32, w: f32, h: f32, tex: 
 }
 
 fn spring(p: &mut f32, v: &mut f32, to: f32, dt: f32) {
+    if (to - *p).abs() < 0.005 && v.abs() < 0.02 {
+        *p = to;
+        *v = 0.0;
+        return;
+    }
     let k: f32 = 420.0;
     *v += (k * (to - *p) - 2.0 * k.sqrt() * *v) * dt;
     *p += *v * dt;
@@ -267,7 +272,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     let mut g = S.lock().unwrap();
     let s = &mut *g;
     let k = s.h / 1080.0;
-    glClearColor(0.02, 0.028, 0.068, 1.0);
+    glClearColor(0.0, 0.0, 0.0, 1.0);
     glClear(0x4000);
     glUseProgram(prog);
     glBindBuffer(0x8892, 0);
@@ -278,7 +283,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     glEnableVertexAttribArray(0);
     glUniform2f(loc[1], s.w, s.h);
 
-    quadc(s, &loc, 0.0, 0.0, s.w, s.h, 0, 8.0, 1.0, 1.0, 1.0, 1.0, 0.0);
 
     if s.page {
         ease(&mut s.py, s.ps as f32, dt);
@@ -481,12 +485,19 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
 
         if r.hero {
             let (hw, hh, hr) = (s.w - 140.0 * k, 790.0 * k, 26.0 * k);
-            let base = r.pos.floor().max(0.0) as usize;
+            let base = (r.pos.floor().max(0.0) as usize).min(r.cards.len().saturating_sub(1));
             let frac = (r.pos - base as f32).clamp(0.0, 1.0);
             quadc(s, &loc, x0, y0, hw, hh, 0, 0.0, 0.07, 0.10, 0.21, 0.92, hr);
-            for (j, a) in [(base, 1.0), (base + 1, frac)] {
-                if let Some(c) = r.cards.get(j) {
-                    if c.wide != 0 { quadc(s, &loc, x0, y0, hw, hh, c.wide, 1.0, 1.0, 1.0, 1.0, a, hr); }
+            if frac <= 0.03 || frac >= 0.97 {
+                let idx = if frac >= 0.97 && base + 1 < r.cards.len() { base + 1 } else { base };
+                if let Some(c) = r.cards.get(idx) {
+                    if c.wide != 0 { quadc(s, &loc, x0, y0, hw, hh, c.wide, 1.0, 1.0, 1.0, 1.0, 1.0, hr); }
+                }
+            } else {
+                for (j, a) in [(base, 1.0 - frac), (base + 1, frac)] {
+                    if let Some(c) = r.cards.get(j) {
+                        if c.wide != 0 { quadc(s, &loc, x0, y0, hw, hh, c.wide, 1.0, 1.0, 1.0, 1.0, a, hr); }
+                    }
                 }
             }
             quadc(s, &loc, x0, y0, hw, hh, 0, 5.0, 0.02, 0.03, 0.09, 1.0, hr);

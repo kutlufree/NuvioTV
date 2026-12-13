@@ -50,8 +50,7 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
 
     init {
         Fonts.load(context)
-        val dm = context.resources.displayMetrics
-        if (dm.widthPixels > 1920 || dm.heightPixels > 1080) holder.setFixedSize(1920, 1080)
+        force720p()
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true

@@ -102,10 +102,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
 
     init {
         Fonts.load(context)
-        val dm = context.resources.displayMetrics
-        if (dm.widthPixels > 1920 || dm.heightPixels > 1080) {
-            holder.setFixedSize(1920, 1080)
-        }
+        force720p()
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
@@ -278,7 +275,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        Native.init(); pinned.clear(); cache.clear(); pending.clear(); gridTex.fill(0); gridShown.fill(null)
+        Native.init(); uploads.clear(); pinned.clear(); cache.clear(); pending.clear(); gridTex.fill(0); gridShown.fill(null)
         avatarTex = 0; detailsTex = 0; profileSig = ""
     }
 
@@ -288,8 +285,16 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         uploadAvatar(Native.profileName, Native.profileColorHex, Native.profileAvatarUrl)
     }
 
+    private val uploads = ArrayDeque<() -> Unit>()
+    private var worst = 0f
+    private var frames = 0
+
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
+        val ms = (now - last) / 1e6f
+        if (last != 0L && ms < 500f) worst = maxOf(worst, ms)
+        if (++frames == 120) { android.util.Log.i("RustPerf", "en yavas kare ${worst.toInt()} ms, bekleyen ${uploads.size}"); frames = 0; worst = 0f }
+        uploads.removeFirstOrNull()?.invoke()
         Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f))
         last = now
     }
@@ -297,27 +302,27 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private fun load(focusRow: Int, focusCol: Int) {
         for (i in maxOf(focusRow - 1, 0)..minOf(focusRow + 1, rows.lastIndex)) {
             val r = rows[i]
-            if (r.chips) { r.items.forEachIndexed { j, m -> queueEvent { putPinned("c$j", i, j, 0) { label(m.title, 248, 110, 26f) } } }; continue }
+            if (r.chips) { r.items.forEachIndexed { j, m -> laterPinned("c$j", i, j, 0, null, 1, 1) { label(m.title, 248, 110, 26f) } }; continue }
             val c = if (i == focusRow) focusCol else 0
             if (r.hero) {
                 r.items.forEachIndexed { j, m ->
-                    laterPinned("h$j", i, j, 1, m.wide, 960, 440) { it?.let { b -> crop(b, 960, 440) } }
-                    laterPinned("hi$j", i, j, 2, m.logo, 460, 150) { heroText(m, it) }
+                    laterPinned("h:${m.key}", i, j, 1, m.wide, 760, 350) { it?.let { b -> crop(b, 760, 350) } }
+                    laterPinned("hi:${m.key}", i, j, 2, m.logo, 400, 130) { heroText(m, it) }
                 }
                 continue
             }
-            queueEvent { putPinned("t$i", i, 0, 3) { text(r.name, "", 800, 46, 30f) } }
+            laterPinned("t$i", i, 0, 3, null, 1, 1) { text(r.name, "", 800, 46, 30f) }
             for (j in maxOf(c - 1, 0)..minOf(c + 5, r.items.lastIndex)) {
                 val m = r.items[j]
                 if (m.key.startsWith("more:")) {
-                    queueEvent { put("p$i:$j", i, j, 0) { seeAllCard(m.title, 240, 376) } }
-                    if (j in c - 1..c + 1) queueEvent { put("w$i:$j", i, j, 1) { seeAllCard(m.title, 640, 360) } }
+                    later("p$i:$j", i, j, 0, null, 1, 1) { seeAllCard(m.title, 240, 376) }
+                    if (j in c - 1..c + 1) later("w$i:$j", i, j, 1, null, 1, 1) { seeAllCard(m.title, 640, 360) }
                     continue
                 }
-                if (m.poster == null) queueEvent { put("p$i:$j", i, j, 0) { label(m.title, 240, 376, 24f) } }
-                else later("p$i:$j", i, j, 0, m.poster, 240, 376) { it?.let { b -> posterArt(crop(b, 240, 376), m) } }
+                if (m.poster == null) later("p$i:$j", i, j, 0, null, 1, 1) { label(m.title, 240, 376, 24f) }
+                else later("p:${m.key}", i, j, 0, m.poster, 200, 314) { it?.let { b -> posterArt(crop(b, 200, 314), m) } }
                 if (j in c - 1..c + 1 && (m.wide != null || m.poster != null)) {
-                    later("w$i:$j", i, j, 1, m.wide ?: m.poster, 640, 360) { it?.let { b -> wideArt(crop(b, 640, 360), m) } }
+                    later("w:${m.key}", i, j, 1, m.wide ?: m.poster, 520, 292) { it?.let { b -> wideArt(crop(b, 520, 292), m) } }
                     later("i$i:$j", i, j, 2, null, 1, 1) { infoText(m) }
                 }
             }
@@ -484,9 +489,10 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
 
     private fun wideArt(out: Bitmap, m: Item): Bitmap {
         val c = Canvas(out)
-        val shade = Paint().apply { shader = LinearGradient(0f, 190f, 0f, 360f, 0, 0xD8050814.toInt(), Shader.TileMode.CLAMP) }
-        c.drawRect(0f, 190f, 640f, 360f, shade)
-        c.drawText(TextUtils.ellipsize(m.title.uppercase(), paint(26f, bold = true), 560f, TextUtils.TruncateAt.END).toString(), 22f, 332f, paint(26f, bold = true))
+        val w = out.width.toFloat(); val hgt = out.height.toFloat()
+        val shade = Paint().apply { shader = LinearGradient(0f, hgt * 0.52f, 0f, hgt, 0, 0xD8050814.toInt(), Shader.TileMode.CLAMP) }
+        c.drawRect(0f, hgt * 0.52f, w, hgt, shade)
+        c.drawText(TextUtils.ellipsize(m.title.uppercase(), paint(22f, bold = true), w - 48f, TextUtils.TruncateAt.END).toString(), 20f, hgt - 24f, paint(22f, bold = true))
         drawBadge(c, m.badge, out.width, out.height); return out
     }
 
@@ -511,7 +517,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             val out = make(src)
             queueEvent {
                 pending.remove(key)
-                if (out != null && snapshot === signature) pinned[key] = texture(i, j, kind, out) to intArrayOf(i, j, kind)
+                if (out != null && snapshot === signature) uploads.add { if (snapshot === signature && pinned[key] == null) pinned[key] = texture(i, j, kind, out) to intArrayOf(i, j, kind) }
             }
         }
     }
@@ -526,7 +532,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         scope.launch(Dispatchers.IO) {
             val src = RustBitmapCache.fetch(context, url, w, h)
             val out = make(src)
-            queueEvent { pending.remove(key); if (out != null && snapshot === signature) upload(key, i, j, kind, out) }
+            queueEvent { pending.remove(key); if (out != null && snapshot === signature) uploads.add { if (snapshot === signature) upload(key, i, j, kind, out) } }
         }
     }
 
@@ -547,8 +553,9 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     }
 
     private fun upload(key: String, i: Int, j: Int, kind: Int, b: Bitmap) {
+        if (cache[key] != null) return
         cache[key] = texture(i, j, kind, b) to intArrayOf(i, j, kind)
-        while (cache.size > 52) {
+        while (cache.size > 60) {
             val old = cache.entries.iterator().next(); val (tex, at) = old.value
             Native.tex(at[0], at[1], at[2], 0); GLES20.glDeleteTextures(1, intArrayOf(tex), 0); cache.remove(old.key)
         }
@@ -608,14 +615,14 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             KeyEvent.KEYCODE_DPAD_LEFT -> 2; KeyEvent.KEYCODE_DPAD_RIGHT -> 3
             else -> return super.onKeyDown(code, event)
         }
-        if (event.repeatCount > 0 && event.eventTime - lastMove < 55) return true
+        if (event.repeatCount > 0 && event.eventTime - lastMove < 140) return true
         lastMove = event.eventTime
         val focus = Native.key(dir)
         when {
             focus >= 1_000_000 -> menuSel = focus - 1_000_000
             focus <= -100 -> tab = -100 - focus
             focus < 0 -> return true
-            else -> { tab = -1; row = focus / 1000; col = focus % 1000; RustBitmapCache.savedRow = row; RustBitmapCache.savedCol = col; val r = row; val c = col; load(r, c) }
+            else -> { tab = -1; row = focus / 1000; col = focus % 1000; RustBitmapCache.savedRow = row; RustBitmapCache.savedCol = col; val r = row; val c = col; queueEvent { load(r, c) } }
         }
         return true
     }
