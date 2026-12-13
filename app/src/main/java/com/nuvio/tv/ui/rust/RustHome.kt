@@ -306,7 +306,11 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             val c = if (i == focusRow) focusCol else 0
             if (r.hero) {
                 r.items.forEachIndexed { j, m ->
-                    laterPinned("h:${m.key}", i, j, 1, m.wide, 760, 350) { it?.let { b -> crop(b, 760, 350) } }
+                    laterPinned("h:${m.key}", i, j, 1, m.wide, 760, 350) { it?.let { b -> crop(b, 760, 350).also { art ->
+                        val shade = Paint()
+                        shade.shader = LinearGradient(0f, 0f, 560f, 0f, 0xE6040818.toInt(), 0x00040818, Shader.TileMode.CLAMP)
+                        Canvas(art).drawRect(0f, 0f, 760f, 350f, shade)
+                    } } }
                     laterPinned("hi:${m.key}", i, j, 2, m.logo, 400, 130) { heroText(m, it) }
                 }
                 continue

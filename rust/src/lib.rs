@@ -79,12 +79,14 @@ gl_FragColor=vec4(bg,1.0);return;\
 }\
 float a=1.0;\
 float e=-10.0;\
-if(rad>0.5|| (m>1.5&&m<3.5)){\
+if(m>1.5&&m<3.5){\
 float R=clamp(rad,0.0,min(r.z,r.w)*0.5);\
 vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+R;\
 e=length(max(d,0.0))+min(max(d.x,d.y),0.0)-R;\
 a=1.0-smoothstep(-1.0,1.0,e);\
-if(a<=0.001)discard;\
+}else if(rad>0.5){\
+vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+rad;\
+if(d.x>0.0&&d.y>0.0)a=clamp(rad+0.5-length(d),0.0,1.0);\
 }\
 if(m>1.5&&m<3.5){\
 float bw=(m<2.5)?3.5:1.5;\
@@ -299,7 +301,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                 let (cr, cg, cb, ca) = if on { (0.14, 0.19, 0.38, 0.92) } else { (0.075, 0.105, 0.23, 0.72) };
                 quadc(s, &loc, 96.0 * k, y, 520.0 * k, 114.0 * k, 0, 0.0, cr, cg, cb, ca, 22.0 * k);
                 if s.pt[2 + i] != 0 { quadc(s, &loc, 96.0 * k, y, 520.0 * k, 114.0 * k, s.pt[2 + i], 1.0, 1.0, 1.0, 1.0, 1.0, 22.0 * k); }
-                quadc(s, &loc, 96.0 * k, y, 520.0 * k, 114.0 * k, 0, 3.0, 1.0, 1.0, 1.0, 0.15, 22.0 * k);
                 if on { quadc(s, &loc, 96.0 * k, y, 520.0 * k, 114.0 * k, 0, 2.0, 1.0, 1.0, 1.0, 1.0, 22.0 * k); }
             }
             if s.pt[10] != 0 { quadc(s, &loc, 96.0 * k, 1004.0 * k, 820.0 * k, 44.0 * k, s.pt[10], 1.0, 1.0, 1.0, 1.0, 0.8, 0.0); }
@@ -322,7 +323,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                     quadc(s, &loc, px, y, pw, ph, 0, 0.0, 0.95, 0.93, 0.98, 1.0, pr);
                 } else {
                     quadc(s, &loc, px, y, pw, ph, 0, 0.0, 0.085, 0.12, 0.26, 0.80, pr);
-                    quadc(s, &loc, px, y, pw, ph, 0, 3.0, 1.0, 1.0, 1.0, 0.14, pr);
                 }
                 if s.pt[2 + i] != 0 { quadc(s, &loc, px, y, pw, ph, s.pt[2 + i], 1.0, 1.0, 1.0, 1.0, 1.0, pr); }
                 y += ph + 12.0 * k;
@@ -336,7 +336,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
             if s.pt[1] != 0 { quadc(s, &loc, 70.0 * k, 180.0 * k, 640.0 * k, 620.0 * k, s.pt[1], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
             let (px, py, pw, ph) = (750.0 * k, 46.0 * k, 1100.0 * k, 988.0 * k);
             quadc(s, &loc, px, py, pw, ph, 0, 0.0, 0.055, 0.082, 0.185, 0.84, 26.0 * k);
-            quadc(s, &loc, px, py, pw, ph, 0, 3.0, 1.0, 1.0, 1.0, 0.16, 26.0 * k);
             for i in 0..s.chip_cnt.min(8) {
                 let cx = px + 28.0 * k + s.cx_chip[i] * k;
                 let cw = s.cw_chip[i] * k;
@@ -373,7 +372,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                 let (cr, cg, cb, ca) = if focused { (0.13, 0.18, 0.36, 0.94) } else { (0.085, 0.12, 0.25, 0.82) };
                 quadc(s, &loc, cx, y, card_w, card_h, 0, 0.0, cr, cg, cb, ca, 18.0 * k);
                 if s.pt[12 + i] != 0 { quadc(s, &loc, cx, y, card_w, card_h, s.pt[12 + i], 1.0, 1.0, 1.0, 1.0, 1.0, 18.0 * k); }
-                quadc(s, &loc, cx, y, card_w, card_h, 0, 3.0, 1.0, 1.0, 1.0, 0.12, 18.0 * k);
                 if focused { quadc(s, &loc, cx, y, card_w, card_h, 0, 2.0, 1.0, 1.0, 1.0, 1.0, 18.0 * k); }
                 y += card_h + 14.0 * k;
             }
@@ -403,7 +401,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                 let y = (190.0 + (i / 5) as f32 * 412.0) * k;
                 quadc(s, &loc, x, y, 250.0 * k, 390.0 * k, 0, 0.0, 0.075, 0.105, 0.215, 0.9, 16.0 * k);
                 if s.pt[2 + i] != 0 { quadc(s, &loc, x, y, 250.0 * k, 390.0 * k, s.pt[2 + i], 1.0, 1.0, 1.0, 1.0, 1.0, 16.0 * k); }
-                quadc(s, &loc, x, y, 250.0 * k, 390.0 * k, 0, 3.0, 1.0, 1.0, 1.0, 0.12, 16.0 * k);
                 if i == s.ps { quadc(s, &loc, x, y, 250.0 * k, 390.0 * k, 0, 2.0, 1.0, 1.0, 1.0, 1.0, 16.0 * k); }
             }
             return;
@@ -417,7 +414,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                 let y = (132.0 + (i / 4) as f32 * 405.0) * k;
                 quadc(s, &loc, x, y, 272.0 * k, 385.0 * k, 0, 0.0, 0.075, 0.105, 0.215, 0.9, 16.0 * k);
                 if s.pt[2 + i] != 0 { quadc(s, &loc, x, y, 272.0 * k, 385.0 * k, s.pt[2 + i], 1.0, 1.0, 1.0, 1.0, 1.0, 16.0 * k); }
-                quadc(s, &loc, x, y, 272.0 * k, 385.0 * k, 0, 3.0, 1.0, 1.0, 1.0, 0.12, 16.0 * k);
                 if i == s.ps { quadc(s, &loc, x, y, 272.0 * k, 385.0 * k, 0, 2.0, 1.0, 1.0, 1.0, 1.0, 16.0 * k); }
             }
             return;
@@ -487,7 +483,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
             let (hw, hh, hr) = (s.w - 140.0 * k, 790.0 * k, 26.0 * k);
             let base = (r.pos.floor().max(0.0) as usize).min(r.cards.len().saturating_sub(1));
             let frac = (r.pos - base as f32).clamp(0.0, 1.0);
-            quadc(s, &loc, x0, y0, hw, hh, 0, 0.0, 0.07, 0.10, 0.21, 0.92, hr);
+            if r.cards.get(r.col).map_or(true, |c| c.wide == 0) { quadc(s, &loc, x0, y0, hw, hh, 0, 0.0, 0.07, 0.10, 0.21, 0.92, hr); }
             if frac <= 0.03 || frac >= 0.97 {
                 let idx = if frac >= 0.97 && base + 1 < r.cards.len() { base + 1 } else { base };
                 if let Some(c) = r.cards.get(idx) {
@@ -500,7 +496,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                     }
                 }
             }
-            quadc(s, &loc, x0, y0, hw, hh, 0, 5.0, 0.02, 0.03, 0.09, 1.0, hr);
             if let Some(c) = r.cards.get(r.col) {
                 if c.info != 0 { quadc(s, &loc, x0 + 82.0 * k, y0 + 235.0 * k, 780.0 * k, 400.0 * k, c.info, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
             }
@@ -518,7 +513,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                     dx -= 10.0 * k;
                 }
             }
-            quadc(s, &loc, x0, y0, hw, hh, 0, 3.0, 1.0, 1.0, 1.0, 0.16, hr);
             if active { quadc(s, &loc, x0, y0, hw, hh, 0, 2.0, 1.0, 1.0, 1.0, 1.0, hr); }
         } else if r.chips {
             let off = (r.pos - 5.0).max(0.0);
@@ -528,7 +522,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                 let (cr, cg, cb, ca) = if on { (0.14, 0.20, 0.40, 0.88) } else { (0.075, 0.105, 0.22, 0.72) };
                 quadc(s, &loc, x, y0, 248.0 * k, 110.0 * k, 0, 0.0, cr, cg, cb, ca, 18.0 * k);
                 if c.poster != 0 { quadc(s, &loc, x, y0, 248.0 * k, 110.0 * k, c.poster, 1.0, 1.0, 1.0, 1.0, if on { 1.0 } else { 0.85 }, 18.0 * k); }
-                quadc(s, &loc, x, y0, 248.0 * k, 110.0 * k, 0, 3.0, 1.0, 1.0, 1.0, 0.15, 18.0 * k);
                 if on { quadc(s, &loc, x, y0, 248.0 * k, 110.0 * k, 0, 2.0, 1.0, 1.0, 1.0, 1.0, 18.0 * k); }
             }
         } else {
@@ -541,15 +534,14 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                 let g = (1.0 - d.abs()).max(0.0);
                 let x = x0 + d * (pw + sp) + (wide - pw) * d.clamp(0.0, 1.0);
                 let w = pw + (wide - pw) * g;
-                quadc(s, &loc, x, y, w, ph, 0, 0.0, 0.075, 0.105, 0.215, 0.92, crd);
-                if c.poster != 0 { quadc(s, &loc, x, y, w, ph, c.poster, 1.0, 1.0, 1.0, 1.0, 1.0, crd); }
+                if c.poster == 0 { quadc(s, &loc, x, y, w, ph, 0, 0.0, 0.075, 0.105, 0.215, 0.92, crd); }
+                if c.poster != 0 && (c.wide == 0 || g < 0.99) { quadc(s, &loc, x, y, w, ph, c.poster, 1.0, 1.0, 1.0, 1.0, 1.0, crd); }
                 if c.wide != 0 && g > 0.01 { quadc(s, &loc, x, y, w, ph, c.wide, 1.0, 1.0, 1.0, 1.0, g, crd); }
                 if c.prog > 0.01 {
                     let bx = x + 16.0 * k; let bw = (w - 32.0 * k).max(0.0); let by = y + ph - 14.0 * k;
                     quadc(s, &loc, bx, by, bw, 5.0 * k, 0, 0.0, 1.0, 1.0, 1.0, 0.25, 2.5 * k);
                     quadc(s, &loc, bx, by, bw * c.prog.clamp(0.0, 1.0), 5.0 * k, 0, 0.0, 0.95, 0.95, 1.0, 0.95, 2.5 * k);
                 }
-                quadc(s, &loc, x, y, w, ph, 0, 3.0, 1.0, 1.0, 1.0, 0.12, crd);
                 if c.info != 0 && j == r.col && r.focus > 0.01 {
                     quadc(s, &loc, x0, y + ph + 16.0 * k, 900.0 * k, 165.0 * k, c.info, 1.0, 1.0, 1.0, 1.0, g * r.focus, 0.0);
                 }
@@ -565,13 +557,10 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     let (av_x, av_y) = (70.0 * k, 26.0 * k - up);
     quadc(s, &loc, av_x, av_y, 72.0 * k, 72.0 * k, 0, 0.0, 0.08, 0.11, 0.24, 0.88, 36.0 * k);
     if s.tabs[0] != 0 { quadc(s, &loc, av_x + 4.0 * k, av_y + 4.0 * k, 64.0 * k, 64.0 * k, s.tabs[0], 1.0, 1.0, 1.0, 1.0, 1.0, 32.0 * k); }
-    quadc(s, &loc, av_x, av_y, 72.0 * k, 72.0 * k, 0, 3.0, 1.0, 1.0, 1.0, 0.22, 36.0 * k);
     if s.top && s.tab == 0 { quadc(s, &loc, av_x, av_y, 72.0 * k, 72.0 * k, 0, 2.0, 1.0, 1.0, 1.0, 1.0, 36.0 * k); }
 
     quadc(s, &loc, s.p1x * k, 32.0 * k - up, s.p1w * k, 68.0 * k, 0, 0.0, 0.075, 0.11, 0.23, 0.78, 34.0 * k);
-    quadc(s, &loc, s.p1x * k, 32.0 * k - up, s.p1w * k, 68.0 * k, 0, 3.0, 1.0, 1.0, 1.0, 0.16, 34.0 * k);
     quadc(s, &loc, s.p2x * k, 32.0 * k - up, s.p2w * k, 68.0 * k, 0, 0.0, 0.075, 0.11, 0.23, 0.78, 34.0 * k);
-    quadc(s, &loc, s.p2x * k, 32.0 * k - up, s.p2w * k, 68.0 * k, 0, 3.0, 1.0, 1.0, 1.0, 0.16, 34.0 * k);
 
     let hi_target = if s.top && s.tab >= 1 { s.tab } else { s.ftab };
     ease(&mut s.tx, hi_target as f32, dt);
