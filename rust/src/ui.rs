@@ -485,10 +485,11 @@ fn handle_home_key(s: &mut UiData, code: i32, is_ok: bool, is_back: bool) -> boo
         if s.home_row > 0 { s.home_row = 0; return true; }
         return false; // Let Activity handle exit
     }
-    let rows = s.visible_home_rows();
+    let row_cnt = s.visible_home_rows().len();
+    let cur_row_len = s.visible_home_rows().get(s.home_row).map(|(_, items)| items.len()).unwrap_or(0);
     if s.home_top {
         match code {
-            20 if !rows.is_empty() => { s.home_top = false; }
+            20 if row_cnt > 0 => { s.home_top = false; }
             21 => { if s.home_tab > 0 { s.home_tab -= 1; } }
             22 => { if s.home_tab < 5 { s.home_tab += 1; } }
             _ if is_ok => {
@@ -513,7 +514,7 @@ fn handle_home_key(s: &mut UiData, code: i32, is_ok: bool, is_back: bool) -> boo
             else { s.home_row -= 1; }
         }
         20 => {
-            if s.home_row + 1 < rows.len() { s.home_row += 1; }
+            if s.home_row + 1 < row_cnt { s.home_row += 1; }
         }
         21 => {
             if let Some(c) = s.home_cols.get_mut(s.home_row) {
@@ -521,14 +522,12 @@ fn handle_home_key(s: &mut UiData, code: i32, is_ok: bool, is_back: bool) -> boo
             }
         }
         22 => {
-            if let Some((_, items)) = rows.get(s.home_row) {
-                if let Some(c) = s.home_cols.get_mut(s.home_row) {
-                    if *c + 1 < items.len() { *c += 1; }
-                }
+            if let Some(c) = s.home_cols.get_mut(s.home_row) {
+                if *c + 1 < cur_row_len { *c += 1; }
             }
         }
         _ if is_ok => {
-            let chosen = rows.get(s.home_row).and_then(|(_, items)| {
+            let chosen = s.visible_home_rows().get(s.home_row).and_then(|(_, items)| {
                 let col = s.home_cols.get(s.home_row).copied().unwrap_or(0);
                 items.get(col).cloned()
             });
@@ -952,6 +951,7 @@ fn handle_settings_key(s: &mut UiData, code: i32, is_ok: bool, is_back: bool) ->
 
 unsafe fn draw_home(r: &mut RenderCtx, s: &mut UiData, k: f32, ox: f32, oy: f32, dt: f32) -> bool {
     let mut anim = false;
+    let (sw, sh) = (r.sw, r.sh);
     let rows_data: Vec<(String, Vec<CardItem>)> = s.visible_home_rows().into_iter().map(|(t, items)| (t.to_string(), items.to_vec())).collect();
     let row_cnt = rows_data.len();
 
