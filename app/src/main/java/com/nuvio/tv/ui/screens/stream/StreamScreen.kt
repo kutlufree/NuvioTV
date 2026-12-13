@@ -167,6 +167,7 @@ fun StreamScreen(
         initialValue = StreamBadgeSettings()
     )
     val scope = rememberCoroutineScope()
+    val rewatchQuestion by viewModel.rewatchConsentRepository.question.collectAsStateWithLifecycle()
 
     /*
      * Host the question in this screen, beside the P2P consent dialog, instead of the activity
@@ -471,6 +472,33 @@ fun StreamScreen(
                 },
                 progress = uiState.directAutoPlayProgress,
                 modifier = Modifier.fillMaxSize()
+            )
+        } else if (com.nuvio.tv.ui.rust.Native.available && rewatchQuestion == null) {
+            com.nuvio.tv.ui.rust.RustStream(
+                uiState = uiState,
+                resumeText = resumeText,
+                streamBadgeSettings = streamBadgeSettings,
+                sharedStream = sharedStream,
+                partySource = partySource,
+                onAddonFilterSelected = { viewModel.onEvent(StreamScreenEvent.OnAddonFilterSelected(it)) },
+                onRefresh = { viewModel.onEvent(StreamScreenEvent.OnRefresh) },
+                onRetry = { viewModel.onEvent(StreamScreenEvent.OnRetry) },
+                onExpandStreams = { viewModel.expandFilteredStreamsIfNeeded() },
+                onStreamClick = { stream, isShared ->
+                    if (isShared) {
+                        scope.coroutineLaunch {
+                            val playbackInfo = viewModel.resolveStreamForPlayback(stream = stream, saveLastLink = false, progressPercent = (resumePercent?.toDouble() ?: 0.0) * 100.0)
+                            if (playbackInfo != null) { pendingRestoreOnResume = true; routePlayback(playbackInfo); viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed) }
+                        }
+                    } else {
+                        val currentIndex = uiState.filteredStreams.indexOfFirst { it.url == stream.url && it.infoHash == stream.infoHash && it.ytId == stream.ytId && it.serverTarget == stream.serverTarget && it.addonName == stream.addonName }
+                        if (currentIndex >= 0) focusedStreamIndex = currentIndex
+                        scope.coroutineLaunch {
+                            val playbackInfo = viewModel.resolveStreamForPlayback(stream = stream, progressPercent = (resumePercent?.toDouble() ?: 0.0) * 100.0)
+                            if (playbackInfo != null) { viewModel.persistBingeGroupForStream(stream); pendingRestoreOnResume = true; routePlayback(playbackInfo); viewModel.onEvent(StreamScreenEvent.OnAutoPlayConsumed) }
+                        }
+                    }
+                }
             )
         } else {
             // Content overlay
@@ -838,6 +866,7 @@ private fun RightStreamSection(
     var userMovedFromFirstResult by remember { mutableStateOf(shouldRestoreFocusedStream) }
     var firstResultFocusAssigned by remember { mutableStateOf(shouldRestoreFocusedStream) }
     val scope = rememberCoroutineScope()
+    val rewatchQuestion by viewModel.rewatchConsentRepository.question.collectAsStateWithLifecycle()
     var focusJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val orderedAddonNames = remember(availableAddons, sourceChips) {
         buildList {

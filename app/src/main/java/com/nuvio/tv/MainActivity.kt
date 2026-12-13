@@ -1295,6 +1295,15 @@ open class MainActivity : ComponentActivity() {
                             focusedSplashTheme = null
                             hasSelectedProfileThisSession = false
                         }
+                        androidx.compose.runtime.SideEffect {
+                            com.nuvio.tv.ui.rust.Native.profileName = activeProfile?.name.orEmpty()
+                            com.nuvio.tv.ui.rust.Native.profileColorHex = activeProfile?.avatarColorHex ?: "#1E88E5"
+                            com.nuvio.tv.ui.rust.Native.profileAvatarUrl = activeProfileAvatarImageUrl
+                            com.nuvio.tv.ui.rust.Native.onSwitchProfile = {
+                                if (profiles.size > 1 || activeProfileHasPin) handleSwitchProfile()
+                                else com.nuvio.tv.ui.rust.Native.nav(com.nuvio.tv.ui.navigation.Screen.ManageProfiles.route)
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             CompositionLocalProvider(LocalNavViewModelStoreOwner provides navViewModelStoreOwner) {
                                 if (modernSidebarEnabled) {

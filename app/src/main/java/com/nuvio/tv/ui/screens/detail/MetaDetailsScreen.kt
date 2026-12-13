@@ -928,41 +928,32 @@ fun MetaDetailsScreen(
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {
                     PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl ?: meta.backdropUrl)
                 }
-                if (com.nuvio.tv.ui.rust.Native.available) {
-                    val library = (if (uiState.isInLibrary) "Kitaplıktan çıkar" else "Kitaplığa ekle") to
-                        { viewModel.onEvent(MetaDetailsEvent.OnToggleLibrary) }
+                if (com.nuvio.tv.ui.rust.Native.available && !uiState.isTrailerPlaying && !uiState.isSharedTrailerOverlayVisible) {
                     val episodes = meta.videos.filter { it.season != null && it.episode != null }
-                    val plays: List<Pair<String, () -> Unit>> = if (episodes.isEmpty()) listOf("▶  Oynat" to {
-                        onPlayClick(
-                            meta.videos.singleOrNull()?.id ?: meta.id, meta.apiType, meta.id, meta.name, meta.poster,
-                            meta.backdropUrl, meta.logo, null, null, null, genresString, yearString, null,
-                            meta.resolveContentLanguage()
-                        )
-                    }) else episodes.sortedWith(compareBy<Video>({ it.season == 0 }, { it.season }, { it.episode }))
-                        .map { v -> "▶  S${v.season} B${v.episode} · ${v.title}" to { playEpisode(v) } }
-                    var showEpisodes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                    androidx.activity.compose.BackHandler(enabled = showEpisodes) { showEpisodes = false }
-                    val rating = meta.imdbRating?.let { "${(it * 10).toInt()}%" }
-                    val cast = meta.cast.take(3).joinToString(", ")
-                    val menu: List<Pair<String, () -> Unit>> = when {
-                        showEpisodes -> plays
-                        episodes.isEmpty() -> plays + library
-                        else -> listOf<Pair<String, () -> Unit>>("▣   Bölümler" to { showEpisodes = true }, library)
-                    }
-                    if (showEpisodes) com.nuvio.tv.ui.rust.RustEpisodes(
-                        name = meta.name,
-                        meta = listOfNotNull(rating, yearString).joinToString("  ·  "),
-                        backdrop = meta.backdropUrl ?: meta.poster,
-                        videos = episodes,
-                        onPlay = { playEpisode(it) }
-                    ) else com.nuvio.tv.ui.rust.RustPage(
-                        backdrop = meta.backdropUrl ?: meta.poster,
-                        title = meta.name,
-                        body = listOfNotNull(rating, yearString, genresString).joinToString("  ") + "\n" +
-                            meta.description.orEmpty() + if (cast.isEmpty()) "" else "\n\nOyuncular: $cast",
-                        items = menu,
-                        modifier = Modifier.fillMaxSize(),
-                        logo = meta.logo
+                        .sortedWith(compareBy<Video>({ it.season == 0 }, { it.season }, { it.episode }))
+                    val playLbl = uiState.nextToWatch?.displayText
+                        ?: stringResource(if (uiState.nextToWatch?.isResume == true) R.string.detail_btn_resume else R.string.detail_btn_play)
+                    com.nuvio.tv.ui.rust.RustDetail(
+                        meta = meta,
+                        isInLibrary = uiState.isInLibrary,
+                        isMovieWatched = uiState.isMovieWatched,
+                        playLabel = playLbl,
+                        hasTrailer = uiState.trailerButtonEnabled && !uiState.trailerUrl.isNullOrBlank(),
+                        episodes = episodes,
+                        watchedEpisodes = uiState.watchedEpisodes,
+                        episodeProgressMap = uiState.episodeProgressMap,
+                        moreLikeThis = uiState.moreLikeThis,
+                        onPlay = {
+                            val v = playOnLoadVideo
+                            if (v != null) playEpisode(v) else playTitle(meta.videos.singleOrNull()?.id ?: meta.id)
+                        },
+                        onPlayEpisode = { playEpisode(it) },
+                        onToggleEpisodeWatched = { viewModel.onEvent(MetaDetailsEvent.OnToggleEpisodeWatched(it)) },
+                        onTrailer = { viewModel.onEvent(MetaDetailsEvent.OnTrailerButtonClick) },
+                        onToggleLibrary = { viewModel.onEvent(MetaDetailsEvent.OnToggleLibrary) },
+                        onLibraryLongPress = { viewModel.onEvent(MetaDetailsEvent.OnLibraryLongPress) },
+                        onToggleMovieWatched = { viewModel.onEvent(MetaDetailsEvent.OnToggleMovieWatched) },
+                        onOpenSimilarItem = { id, type -> onNavigateToDetail(id, type, null) }
                     )
                 } else MetaDetailsContent(
                     modifier = Modifier.graphicsLayer {
