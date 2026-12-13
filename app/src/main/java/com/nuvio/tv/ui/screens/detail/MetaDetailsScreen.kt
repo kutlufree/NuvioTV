@@ -940,13 +940,23 @@ fun MetaDetailsScreen(
                         )
                     }) else episodes.sortedWith(compareBy<Video>({ it.season == 0 }, { it.season }, { it.episode }))
                         .map { v -> "▶  S${v.season} B${v.episode} · ${v.title}" to { playEpisode(v) } }
+                    var showEpisodes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    androidx.activity.compose.BackHandler(enabled = showEpisodes) { showEpisodes = false }
+                    val rating = meta.imdbRating?.let { "${(it * 10).toInt()}%" }
+                    val cast = meta.cast.take(3).joinToString(", ")
+                    val menu: List<Pair<String, () -> Unit>> = when {
+                        showEpisodes -> plays
+                        episodes.isEmpty() -> plays + library
+                        else -> listOf<Pair<String, () -> Unit>>("▣   Bölümler" to { showEpisodes = true }, library)
+                    }
                     com.nuvio.tv.ui.rust.RustPage(
                         backdrop = meta.backdropUrl ?: meta.poster,
                         title = meta.name,
-                        body = listOfNotNull(meta.imdbRating?.let { "★ $it" }, yearString, genresString).joinToString("  ") +
-                            "\n" + meta.description.orEmpty(),
-                        items = if (episodes.isEmpty()) plays + library else listOf(library) + plays,
-                        modifier = Modifier.fillMaxSize()
+                        body = listOfNotNull(rating, yearString, genresString).joinToString("  ") + "\n" +
+                            meta.description.orEmpty() + if (cast.isEmpty()) "" else "\n\nOyuncular: $cast",
+                        items = menu,
+                        modifier = Modifier.fillMaxSize(),
+                        logo = meta.logo
                     )
                 } else MetaDetailsContent(
                     modifier = Modifier.graphicsLayer {

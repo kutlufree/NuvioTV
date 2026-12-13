@@ -15,7 +15,7 @@ import kotlinx.coroutines.*
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-private class PageData(val backdrop: String?, val title: String, val body: String, val items: List<Pair<String, () -> Unit>>)
+private class PageData(val backdrop: String?, val title: String, val body: String, val items: List<Pair<String, () -> Unit>>, val logo: String? = null)
 
 private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView.Renderer {
     private var data = PageData(null, "", "", emptyList())
@@ -23,6 +23,7 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private var sel = 0
     private var bg: Bitmap? = null
     private val textures = IntArray(10)
+    private var logo: Bitmap? = null
     private var last = 0L
     private val scope = MainScope()
 
@@ -40,7 +41,15 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
         if (sig == signature) return
         signature = sig
         sel = sel.coerceIn(0, maxOf(next.items.lastIndex, 0))
+        logo = null
         queueEvent { draw() }
+        next.logo?.let { address ->
+            scope.launch(Dispatchers.IO) {
+                val q = ImageRequest.Builder(context).data(address).size(600, 300).allowHardware(false).build()
+                val art = (SingletonImageLoader.get(context).execute(q) as? SuccessResult)?.image?.toBitmap() ?: return@launch
+                queueEvent { if (sig == signature) { logo = art; draw() } }
+            }
+        }
         val url = next.backdrop ?: return
         scope.launch(Dispatchers.IO) {
             val r = ImageRequest.Builder(context).data(url).size(1280, 720).allowHardware(false).build()
@@ -69,21 +78,34 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = size; typeface = Typeface.DEFAULT_BOLD }
-        c.drawText(TextUtils.ellipsize(title, p, w - 40f, TextUtils.TruncateAt.END).toString(), 20f, size + 12f, p)
+        val art = if (body.isNotEmpty()) logo else null
+        if (art != null) {
+            val s = minOf(460f / art.width, 200f / art.height)
+            c.drawBitmap(art, null, RectF(20f, 210f - art.height * s, 20f + art.width * s, 210f), Paint(Paint.FILTER_BITMAP_FLAG))
+        } else c.drawText(TextUtils.ellipsize(title, p, w - 40f, TextUtils.TruncateAt.END).toString(), 20f, if (body.isEmpty()) size + 12f else 190f, p)
         if (body.isNotEmpty()) {
             p.textSize = 30f
             p.typeface = Typeface.DEFAULT
-            c.translate(20f, size + 40f)
-            StaticLayout.Builder.obtain(body, 0, body.length, p, w - 40).setMaxLines(5).setEllipsize(TextUtils.TruncateAt.END).build().draw(c)
+            val head = body.substringBefore('\n')
+            var x = 20f
+            head.split("  ").filter { it.isNotBlank() }.forEach { part ->
+                p.color = if (part.endsWith("%")) 0xFF4ADE80.toInt() else Color.WHITE
+                c.drawText(part, x, 265f, p)
+                x += p.measureText(part) + 28f
+            }
+            p.color = Color.WHITE
+            val rest = body.substringAfter('\n', "")
+            c.translate(20f, 295f)
+            StaticLayout.Builder.obtain(rest, 0, rest.length, p, 960).setMaxLines(6).setEllipsize(TextUtils.TruncateAt.END).build().draw(c)
         }
         return out
     }
 
     /** En fazla 7 satır görünür; liste seçimle birlikte kayar. */
     private fun draw() {
-        val first = (sel - 3).coerceIn(0, maxOf(data.items.size - 7, 0))
-        val visible = data.items.drop(first).take(7)
-        upload(1, text(1000, 320, data.title, data.body, 56f))
+        val first = (sel - 3).coerceIn(0, maxOf(data.items.size - 5, 0))
+        val visible = data.items.drop(first).take(5)
+        upload(1, text(1100, 500, data.title, data.body, 60f))
         visible.forEachIndexed { i, item -> upload(2 + i, text(900, 70, item.first, "", 30f)) }
         Native.page(visible.size, sel - first)
     }
@@ -108,11 +130,11 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
 }
 
 @Composable
-fun RustPage(backdrop: String?, title: String, body: String, items: List<Pair<String, () -> Unit>>, modifier: Modifier = Modifier) {
+fun RustPage(backdrop: String?, title: String, body: String, items: List<Pair<String, () -> Unit>>, modifier: Modifier = Modifier, logo: String? = null) {
     AndroidView(
         modifier = modifier,
         factory = { PageView(it).apply { post { requestFocus() } } },
-        update = { it.submit(PageData(backdrop, title, body, items)) },
+        update = { it.submit(PageData(backdrop, title, body, items, logo)) },
         onRelease = { it.onPause() }
     )
 }

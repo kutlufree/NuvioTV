@@ -113,6 +113,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             if (r.hero) {
                 for (j in maxOf(c - 1, 0)..minOf(c + 1, r.items.lastIndex)) {
                     val m = r.items[j]
+                    later("a$j", i, j, 0, m.wide, 64, 36) { it?.let { b -> Bitmap.createScaledBitmap(b, 12, 7, true).copy(Bitmap.Config.ARGB_8888, true) } }
                     later("h$j", i, j, 1, m.wide, 1780, 813) { it?.let { b -> crop(b, 1780, 813) } }
                     later("hi$j", i, j, 2, m.logo, 420, 140) { heroText(m, it) }
                 }

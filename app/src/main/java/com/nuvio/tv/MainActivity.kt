@@ -1587,7 +1587,7 @@ private fun LegacySidebarScaffold(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerItemFocusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val showSidebar = currentRoute in rootRoutes &&
+    val showSidebar = !com.nuvio.tv.ui.rust.Native.available && currentRoute in rootRoutes &&
         !(com.nuvio.tv.ui.rust.Native.homeActive && currentRoute == Screen.Home.route)
 
     LaunchedEffect(currentRoute) {
@@ -2018,7 +2018,7 @@ private fun ModernSidebarScaffold(
     onNavigate: (String) -> Unit,
     onExitApp: () -> Unit
 ) {
-    val showSidebar = currentRoute in rootRoutes &&
+    val showSidebar = !com.nuvio.tv.ui.rust.Native.available && currentRoute in rootRoutes &&
         !(com.nuvio.tv.ui.rust.Native.homeActive && currentRoute == Screen.Home.route)
     val sidebarTokens = NuvioComponents.tokens.sidebar
     val collapsedSidebarWidth = if (sidebarCollapsed || com.nuvio.tv.ui.rust.Native.homeActive) NuvioTheme.spacing.none else sidebarTokens.collapsedWidth

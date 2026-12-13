@@ -106,7 +106,7 @@ private fun NavGraphBuilder.rootComposable(
 ) {
     composable(route) { backStackEntry ->
         val inset = if (withInset) LocalRootContentInset.current else 0.dp
-        Box(modifier = Modifier.padding(start = inset)) {
+        Box(modifier = Modifier.padding(start = if (com.nuvio.tv.ui.rust.Native.available) 0.dp else inset)) {
             content(backStackEntry)
         }
     }

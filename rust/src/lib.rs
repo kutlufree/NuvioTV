@@ -21,8 +21,8 @@ extern "C" {
 struct Card { poster: u32, wide: u32, info: u32 }
 #[derive(Default)]
 struct Row { chips: bool, title: u32, cards: Vec<Card>, col: usize, pos: f32, vel: f32, focus: f32, hero: bool }
-struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 7], menu: usize, sel: usize, mt: [u32; 3], ma: f32, page: bool, pn: usize, ps: usize, py: f32, pt: [u32; 10] }
-static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 7], menu: 0, sel: 0, mt: [0; 3], ma: 0.0, page: false, pn: 0, ps: 0, py: 0.0, pt: [0; 10] });
+struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 7], menu: usize, sel: usize, mt: [u32; 3], bar: f32, ma: f32, page: bool, pn: usize, ps: usize, py: f32, pt: [u32; 10] }
+static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 7], menu: 0, sel: 0, mt: [0; 3], bar: 0.0, ma: 0.0, page: false, pn: 0, ps: 0, py: 0.0, pt: [0; 10] });
 
 const VS: &str = "attribute vec2 p;uniform mediump vec4 r;uniform vec2 s;varying vec2 u;void main(){u=p;vec2 q=(r.xy+p*r.zw)/s*2.0-1.0;gl_Position=vec4(q.x,-q.y,0.0,1.0);}";
 const FS: &str = "precision mediump float;varying vec2 u;uniform sampler2D t;uniform mediump vec4 r;uniform vec4 c;uniform float m;\
@@ -141,14 +141,14 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     glUniform2f(s.loc[1], s.w, s.h);
     let target: f32 = s.rows.iter().take(s.row).map(|r| height(r, k)).sum();
     if s.page {
-        let y0 = 440.0 * k;
+        let (y0, step) = (600.0 * k, 68.0 * k);
         ease(&mut s.py, s.ps as f32, dt);
-        if s.pt[0] != 0 { quad(s, 0.0, 0.0, s.w, s.h, s.pt[0], 1.0, 1.0); }
-        if s.pt[1] != 0 { quad(s, 60.0 * k, 90.0 * k, 1000.0 * k, 320.0 * k, s.pt[1], 1.0, 1.0); }
-        if s.pn > 0 { quad(s, 70.0 * k, y0 + s.py * 80.0 * k, 920.0 * k, 70.0 * k, 0, 4.0, 1.0); }
+        if s.pt[0] != 0 { quad(s, -20.0, -20.0, s.w + 40.0, s.h + 40.0, s.pt[0], 1.0, 1.0); }
+        if s.pt[1] != 0 { quad(s, 190.0 * k, 70.0 * k, 1100.0 * k, 500.0 * k, s.pt[1], 1.0, 1.0); }
+        if s.pn > 0 { quad(s, 190.0 * k, y0 + s.py * step, 690.0 * k, 64.0 * k, 0, 7.0, 1.0); }
         for i in 0..s.pn {
             let dark = if i == s.ps { 5.0 } else { 1.0 };
-            if s.pt[2 + i] != 0 { quad(s, 80.0 * k, y0 + i as f32 * 80.0 * k, 900.0 * k, 70.0 * k, s.pt[2 + i], dark, 1.0); }
+            if s.pt[2 + i] != 0 { quad(s, 200.0 * k, y0 + i as f32 * step, 900.0 * k, 64.0 * k, s.pt[2 + i], dark, 1.0); }
         }
         return;
     }
@@ -159,7 +159,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     ease(&mut s.y, 125.0 * k + before - anchor, dt);
     // hero rengini arka plana yay
     if let Some(r) = s.rows.first() {
-        if s.row == 0 && r.hero { if let Some(c) = r.cards.get(r.col) { if c.wide != 0 { quad(s, -20.0, -20.0, s.w + 40.0, s.h + 40.0, c.wide, 1.0, 0.35); } } }
+        if s.row == 0 && r.hero { if let Some(c) = r.cards.get(r.col) { if c.poster != 0 { quad(s, -30.0, -30.0, s.w + 60.0, s.h + 60.0, c.poster, 1.0, 0.45); } } }
     }
     let mut top = 125.0 * k - s.y;
     for i in 0..s.rows.len() {
@@ -172,6 +172,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
         top += height(r, k);
         let r = &s.rows[i];
         if y0 > s.h || top < 0.0 { continue; }
+        if i < s.row && s.rows.get(s.row).map_or(false, |a| !a.hero && !a.chips) { continue; }
         if r.hero {
             let (hw, hh) = (s.w - 140.0 * k, 813.0 * k);
             let base = r.pos.floor().max(0.0) as usize;
@@ -210,11 +211,14 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
             if r.focus > 0.01 { quad(s, x0, y, wide, ph, 0, 2.0, r.focus); }
         }
     }
+    let low = !s.top && s.rows.get(s.row).map_or(false, |a| !a.hero && !a.chips);
+    ease(&mut s.bar, if low { 1.0 } else { 0.0 }, dt);
+    let up = 150.0 * k * s.bar;
     // üst menü: avatar, ana hap, küçük hap. İçerik altından kayar.
-    quad(s, 70.0 * k, 26.0 * k, 74.0 * k, 74.0 * k, 0, 6.0, 1.0);
-    quad(s, 82.0 * k, 38.0 * k, 50.0 * k, 50.0 * k, 0, 4.0, 1.0);
-    quad(s, 1111.0 * k, 39.0 * k, 576.0 * k, 68.0 * k, 0, 6.0, 1.0);
-    quad(s, 1718.0 * k, 41.0 * k, 134.0 * k, 68.0 * k, 0, 6.0, 1.0);
+    quad(s, 70.0 * k, 26.0 * k - up, 74.0 * k, 74.0 * k, 0, 6.0, 1.0);
+    quad(s, 82.0 * k, 38.0 * k - up, 50.0 * k, 50.0 * k, 0, 4.0, 1.0);
+    quad(s, 1111.0 * k, 39.0 * k - up, 576.0 * k, 68.0 * k, 0, 6.0, 1.0);
+    quad(s, 1718.0 * k, 41.0 * k - up, 134.0 * k, 68.0 * k, 0, 6.0, 1.0);
     let cx = [1156.0, 1245.0, 1354.0, 1479.0, 1614.0, 1754.0, 1816.0];
     let cw = [76.0, 96.0, 112.0, 132.0, 140.0, 56.0, 56.0];
     let i = s.tab.min(6);
@@ -223,9 +227,9 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     let b = (a + 1).min(6);
     let f = s.tx - a as f32;
     let (hc, hw) = (cx[a] + (cx[b] - cx[a]) * f, cw[a] + (cw[b] - cw[a]) * f);
-    quad(s, (hc - hw / 2.0) * k, 47.0 * k, hw * k, 52.0 * k, 0, 4.0, if s.top { 1.0 } else { 0.3 });
+    quad(s, (hc - hw / 2.0) * k, 47.0 * k - up, hw * k, 52.0 * k, 0, 4.0, if s.top { 1.0 } else { 0.3 });
     for t in 0..7 {
-        if s.tabs[t] != 0 { quad(s, (cx[t] - 100.0) * k, 43.0 * k, 200.0 * k, 60.0 * k, s.tabs[t], if s.top && t == s.tab { 5.0 } else { 1.0 }, 1.0); }
+        if s.tabs[t] != 0 { quad(s, (cx[t] - 100.0) * k, 43.0 * k - up, 200.0 * k, 60.0 * k, s.tabs[t], if s.top && t == s.tab { 5.0 } else { 1.0 }, 1.0); }
     }
     // uzun basma menüsü
     let open = if s.menu > 0 { 1.0 } else { 0.0 };
