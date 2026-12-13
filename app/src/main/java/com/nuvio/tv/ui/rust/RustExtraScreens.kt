@@ -669,7 +669,7 @@ fun RustPartyScreen(
         }
     } else {
         buildList {
-            add(RustMenuItem("İzlemeye Geç: ${party.media.displayTitle()}", "Oda Kodu: ${formatPartyCode(party.code)} · ${party.members.size}/${party.maxMembers} kişi", "AKTİF ODA", "play") {
+            add(RustMenuItem("İzlemeye Geç: ${party.media.title}", "Oda Kodu: ${formatPartyCode(party.code)} · ${party.members.size}/${party.maxMembers} kişi", "AKTİF ODA", "play") {
                 onWatch(party.media)
             })
             if (party.isHost) {
@@ -680,9 +680,9 @@ fun RustPartyScreen(
                 add(RustMenuItem("Odadan Ayrıl", "", "ÜYE", "trash") { repo.leave() })
             }
             party.members.forEach { m ->
-                val isMe = m.memberId == party.memberId
+                val isMe = m.id == party.memberId
                 add(RustMenuItem(m.displayName + if (isMe) " (Sen)" else "", if (party.isHost && !isMe) "Çıkarmak için OK" else "Bağlı", "ÜYELER", "profile") {
-                    if (party.isHost && !isMe) repo.removeMember(m.memberId)
+                    if (party.isHost && !isMe) repo.removeMember(m.id)
                 })
             }
         }

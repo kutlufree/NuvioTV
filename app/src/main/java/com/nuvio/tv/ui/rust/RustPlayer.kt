@@ -347,7 +347,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                             add(DrawerRow("İzlenen Yayını Paylaş", "Mevcut kaynağı odayla senkronla", onClick = onPartySwitch))
                         }
                         if (party.media.key != s.partyMedia?.key) {
-                            add(DrawerRow("Oda Medyasına Geç", party.media.displayTitle(), "▶", onClick = { onPartyWatch(party.media) }))
+                            add(DrawerRow("Oda Medyasına Geç", party.media.title, "▶", onClick = { onPartyWatch(party.media) }))
                         }
                         if (party.isHost) {
                             add(DrawerRow("Sadece Host Kontrolü", "Katılımcı kontrolünü kapat/aç", "⚙", onClick = { onPartyHostOnly(true) }))
@@ -357,9 +357,9 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                             add(DrawerRow("Odadan Ayrıl", "", "✕", onClick = onPartyLeave))
                         }
                         party.members.forEach { m ->
-                            val isMe = m.memberId == party.memberId
+                            val isMe = m.id == party.memberId
                             add(DrawerRow(m.displayName + if (isMe) " (Sen)" else "", if (party.isHost && !isMe) "Çıkarmak için OK" else "Üye", onClick = {
-                                if (party.isHost && !isMe) onPartyRemove(m.memberId)
+                                if (party.isHost && !isMe) onPartyRemove(m.id)
                             }))
                         }
                     }
@@ -1170,8 +1170,8 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
             flags = flags or 32
             val ep = pp.nextEpisode
             val th = fetchBmp(ep.thumbnail, 180, 102)
-            val ppSig = "${ep.videoId}|${pp.hashCode()}|$focused|$postPlayBtn|${th != null}"
             val focused = (s.controlsVisible && ctrlArea == 3) || !s.controlsVisible
+            val ppSig = "${ep.videoId}|${pp.hashCode()}|$focused|$postPlayBtn|${th != null}"
             if (ppSig != lastPostSig) {
                 lastPostSig = ppSig
                 val b = Bitmap.createBitmap(620, 136, Bitmap.Config.ARGB_8888)
