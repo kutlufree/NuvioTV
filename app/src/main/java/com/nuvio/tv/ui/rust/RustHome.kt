@@ -20,8 +20,9 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 private class Item(val key: String, val title: String, val poster: String?, val wide: String?, val desc: String,
-    val open: () -> Unit, val hold: (() -> Unit)?, val menu: List<Pair<String, () -> Unit>>)
-private class Line(val name: String, val items: List<Item>, val hero: Boolean = false)
+    val open: () -> Unit, val hold: (() -> Unit)?, val menu: List<Pair<String, () -> Unit>>,
+    val logo: String? = null, val rating: Float? = null, val info: String = "", val genre: String? = null)
+private class Line(val name: String, val items: List<Item>, val hero: Boolean = false, val chips: Boolean = false)
 
 object Native {
     var homeActive by mutableStateOf(false)
@@ -78,11 +79,18 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private fun rebuild() {
         cache.values.forEach { GLES20.glDeleteTextures(1, intArrayOf(it.first), 0) }
         cache.clear(); pending.clear()
-        rows.forEachIndexed { i, r -> Native.row(i, if (r.hero) -r.items.size else r.items.size) }
+        rows.forEachIndexed { i, r -> Native.row(i, if (r.hero) -r.items.size else if (r.chips) 1000 + r.items.size else r.items.size) }
         fixed.forEach { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
         fixed.clear()
-        listOf("Ara", "Home", "Movies", "TV Shows", "Watchlist", "Ayarlar").forEachIndexed { n, s -> fixed += texture(0, n, 4, label(s, 220, 60)) }
-        Native.pageTex(9, texture(0, 0, 9, label("Detaylar", 240, 64)).also { fixed += it })
+        listOf("", "Home", "Movies", "TV Shows", "Watchlist", "☁", "⚙").forEachIndexed { n, s ->
+            val b = label(s, 200, 60, if (n >= 5) 34f else 25f)
+            if (n == 0) Canvas(b).apply {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 4f }
+                drawCircle(97f, 27f, 10f, p); drawLine(104f, 34f, 113f, 43f, p)
+            }
+            fixed += texture(0, n, 4, b)
+        }
+        Native.pageTex(9, texture(0, 0, 9, label("View Details", 274, 79, 28f)).also { fixed += it })
         load(0, 0)
     }
 
@@ -95,34 +103,107 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     }
 
     private fun load(focusRow: Int, focusCol: Int) {
-        for (i in focusRow..minOf(focusRow + 2, rows.lastIndex)) {
+        for (i in maxOf(focusRow - 1, 0)..minOf(focusRow + 2, rows.lastIndex)) {
             val r = rows[i]
-            put("t$i", i, 0, 3) { text(r.name, "", 800, 50, 36f) }
+            if (r.chips) {
+                r.items.forEachIndexed { j, m -> put("c$j", i, j, 0) { label(m.title, 258, 116, 28f) } }
+                continue
+            }
             val c = if (i == focusRow) focusCol else 0
             if (r.hero) {
                 for (j in maxOf(c - 1, 0)..minOf(c + 1, r.items.lastIndex)) {
                     val m = r.items[j]
-                    image("h$j", i, j, 1, m.wide, 1304, 400)
-                    put("hi$j", i, j, 2) { text(m.title, m.desc, 1000, 160, 34f) }
+                    later("h$j", i, j, 1, m.wide, 1780, 813) { it?.let { b -> crop(b, 1780, 813) } }
+                    later("hi$j", i, j, 2, m.logo, 420, 140) { heroText(m, it) }
                 }
                 continue
             }
-            for (j in maxOf(c - 2, 0)..minOf(c + 8, r.items.lastIndex)) {
+            put("t$i", i, 0, 3) { text(r.name, "", 800, 50, 32f) }
+            for (j in maxOf(c - 2, 0)..minOf(c + 7, r.items.lastIndex)) {
                 val m = r.items[j]
-                if (m.poster == null) put("p$i:$j", i, j, 0) { label(m.title, 250, 375) }
-                else image("p$i:$j", i, j, 0, m.poster, 250, 375)
-                if (i == focusRow && j in c - 1..c + 1) {
-                    image("w$i:$j", i, j, 1, m.wide, 667, 375)
-                    put("i$i:$j", i, j, 2) { text(m.title, m.desc, 1000, 160, 30f) }
+                if (m.poster == null) put("p$i:$j", i, j, 0) { label(m.title, 315, 504, 30f) }
+                else later("p$i:$j", i, j, 0, m.poster, 315, 504) { it?.let { b -> crop(b, 315, 504) } }
+                if (j in c - 1..c + 1 && m.wide != null) {
+                    later("w$i:$j", i, j, 1, m.wide, 872, 504) { it?.let { b -> wideArt(crop(b, 872, 504), m) } }
+                    put("i$i:$j", i, j, 2) { infoText(m) }
                 }
             }
         }
     }
 
-    private fun label(s: String, w: Int, h: Int): Bitmap {
+    private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size; this.color = color
+        typeface = Typeface.create("sans-serif-medium", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        setShadowLayer(6f, 0f, 2f, 0xAA000000.toInt())
+    }
+
+    private fun paragraph(c: Canvas, s: String, w: Int, y: Float, size: Float) {
+        if (s.isEmpty()) return
+        c.save(); c.translate(0f, y)
+        StaticLayout.Builder.obtain(s, 0, s.length, paint(size, 0xFFE8E8EE.toInt()), w)
+            .setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(4f, 1f).build().draw(c)
+        c.restore()
+    }
+
+    private fun metaLine(c: Canvas, m: Item, y: Float, size: Float) {
+        var x = 0f
+        m.rating?.let {
+            val p = paint(size, 0xFF4ADE80.toInt(), true)
+            val s = "${(it * 10).toInt()}%"
+            c.drawText(s, x, y, p); x += p.measureText(s) + 14f
+        }
+        c.drawText(m.info, x, y, paint(size))
+    }
+
+    private fun infoText(m: Item): Bitmap {
+        val out = Bitmap.createBitmap(900, 170, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        metaLine(c, m, 30f, 27f)
+        paragraph(c, m.desc, 920.coerceAtMost(900), 48f, 25f)
+        return out
+    }
+
+    private fun heroText(m: Item, logo: Bitmap?): Bitmap {
+        val out = Bitmap.createBitmap(800, 410, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        if (logo != null) {
+            val s = minOf(420f / logo.width, 140f / logo.height)
+            c.drawBitmap(logo, null, RectF(0f, 190f - logo.height * s, logo.width * s, 190f), Paint(Paint.FILTER_BITMAP_FLAG))
+        } else c.drawText(TextUtils.ellipsize(m.title, paint(56f, bold = true), 700f, TextUtils.TruncateAt.END).toString(), 0f, 180f, paint(56f, bold = true))
+        metaLine(c, m, 245f, 28f)
+        paragraph(c, m.desc, 700, 280f, 28f)
+        return out
+    }
+
+    /** Geniş kart: altta karartma ve film logosu. */
+    private fun wideArt(out: Bitmap, m: Item): Bitmap {
+        val c = Canvas(out)
+        val shade = Paint().apply { shader = LinearGradient(0f, 300f, 0f, 504f, 0, 0xCC000000.toInt(), Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 300f, 872f, 504f, shade)
+        c.drawText(TextUtils.ellipsize(m.title.uppercase(), paint(36f, bold = true), 800f, TextUtils.TruncateAt.END).toString(), 28f, 474f, paint(36f, bold = true))
+        return out
+    }
+
+    private fun later(key: String, i: Int, j: Int, kind: Int, url: String?, w: Int, h: Int, make: (Bitmap?) -> Bitmap?) {
+        if (cache[key] != null || !pending.add(key)) return
+        val snapshot = signature
+        scope.launch(Dispatchers.IO) {
+            val src = url?.let {
+                val request = ImageRequest.Builder(context).data(it).size(w, h).allowHardware(false).build()
+                (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
+            }
+            val out = make(src)
+            queueEvent {
+                pending.remove(key)
+                if (out != null && snapshot === signature) upload(key, i, j, kind, out)
+            }
+        }
+    }
+
+    private fun label(s: String, w: Int, h: Int, size: Float = 28f): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 28f; textAlign = Paint.Align.CENTER }
-        Canvas(out).drawText(s, w / 2f, h / 2f + 10f, p)
+        val p = paint(size, bold = true).apply { textAlign = Paint.Align.CENTER }
+        Canvas(out).drawText(s, w / 2f, h / 2f + size * .35f, p)
         return out
     }
 
@@ -142,7 +223,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
 
     private fun upload(key: String, i: Int, j: Int, kind: Int, b: Bitmap) {
         cache[key] = texture(i, j, kind, b) to intArrayOf(i, j, kind)
-        while (cache.size > 90) {
+        while (cache.size > 70) {
             val old = cache.entries.iterator().next()
             val (tex, at) = old.value
             Native.tex(at[0], at[1], at[2], 0)
@@ -153,20 +234,6 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
 
     private fun put(key: String, i: Int, j: Int, kind: Int, make: () -> Bitmap) {
         if (cache[key] == null) upload(key, i, j, kind, make())
-    }
-
-    private fun image(key: String, i: Int, j: Int, kind: Int, url: String?, w: Int, h: Int) {
-        if (url == null || cache[key] != null || !pending.add(key)) return
-        val snapshot = signature
-        scope.launch(Dispatchers.IO) {
-            val request = ImageRequest.Builder(context).data(url).size(w, h).allowHardware(false).build()
-            val src = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
-            val out = src?.let { crop(it, w, h) }
-            queueEvent {
-                pending.remove(key)
-                if (out != null && snapshot === signature) upload(key, i, j, kind, out)
-            }
-        }
     }
 
     private fun crop(src: Bitmap, w: Int, h: Int): Bitmap {
@@ -264,6 +331,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
                 2 -> Native.filter("movie")
                 3 -> Native.filter("series")
                 4 -> Native.nav("library")
+                5 -> Native.nav("addon_manager")
                 else -> Native.nav("settings")
             }
         } else current()?.open?.invoke()
@@ -308,18 +376,22 @@ fun RustHome(
         val id = r.catalogName + r.items.firstOrNull()?.apiType
         val cards = r.items.take(if (more == id) 70 else 20).map { m ->
             val head = listOfNotNull(m.imdbRating?.let { "★ $it" }, m.releaseInfo, m.genres.firstOrNull()).joinToString(" · ")
-            Item(m.id, m.name + "   " + head, m.poster, m.backdropUrl ?: m.poster, m.description.orEmpty(),
-                { onOpen(m.id, m.apiType, r.addonBaseUrl) }, { onHold(m, r.addonBaseUrl) }, emptyList())
+            Item(m.id, m.name, m.poster, m.backdropUrl ?: m.poster, m.description.orEmpty(),
+                { onOpen(m.id, m.apiType, r.addonBaseUrl) }, { onHold(m, r.addonBaseUrl) }, emptyList(),
+                m.logo, m.imdbRating, listOfNotNull(m.releaseInfo, m.genres.firstOrNull()).joinToString("  "), m.genres.firstOrNull())
         }
         val all = Item("more:" + id, "Tümünü gör", null, null, "", { more = id }, null, emptyList())
         Line(r.catalogName, if (more == id) cards else cards + all)
     }).filter { it.items.isNotEmpty() }.take(12).let { all ->
         val first = shown.firstOrNull { it.items.isNotEmpty() }
-        if (first == null) all else listOf(Line("", all.first { it.name == first.catalogName }.items.take(6), true)) + all
+        if (first == null) all else val genres = all.flatMap { it.items }.mapNotNull { it.genre }.distinct().take(10)
+        val chips = Line("", genres.map { g -> Item("g:$g", g, null, null, "", { more = "g:$g" }, null, emptyList()) }, chips = true)
+        val hero = Line("", all.first { it.name == first.catalogName }.items.take(6), true)
+        listOfNotNull(hero, chips.takeIf { genres.isNotEmpty() }) + all
     }
     val open = shown.firstOrNull { it.catalogName + it.items.firstOrNull()?.apiType == more }
     val grid = open?.let { r ->
-        lines.firstOrNull { l -> !l.hero && l.items.firstOrNull()?.key == r.items.firstOrNull()?.id && l.items.lastOrNull()?.key?.startsWith("more:") == false }
+        lines.firstOrNull { l -> !l.hero && !l.chips && l.items.firstOrNull()?.key == r.items.firstOrNull()?.id && l.items.lastOrNull()?.key?.startsWith("more:") == false }
             ?.items?.chunked(6)?.mapIndexed { n, part -> Line(if (n == 0) r.catalogName else "", part) }
     }
     DisposableEffect(Unit) {
@@ -329,7 +401,10 @@ fun RustHome(
     AndroidView(
         modifier = modifier,
         factory = { HomeView(it).apply { post { requestFocus() } } },
-        update = { it.submit(grid ?: lines) },
+        update = { it.submit(grid ?: more?.takeIf { m -> m.startsWith("g:") }?.let { m ->
+            lines.filter { !it.hero && !it.chips }.flatMap { it.items }.filter { "g:" + it.genre == m }.distinctBy { it.key }
+                .chunked(6).mapIndexed { n, part -> Line(if (n == 0) m.drop(2) else "", part) }
+        } ?: lines) },
         onRelease = { it.onPause() }
     )
 }

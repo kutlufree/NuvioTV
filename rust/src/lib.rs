@@ -20,19 +20,20 @@ extern "C" {
 #[derive(Clone, Copy, Default)]
 struct Card { poster: u32, wide: u32, info: u32 }
 #[derive(Default)]
-struct Row { title: u32, cards: Vec<Card>, col: usize, pos: f32, vel: f32, focus: f32, hero: bool }
-struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 6], menu: usize, sel: usize, mt: [u32; 3], ma: f32, page: bool, pn: usize, ps: usize, py: f32, pt: [u32; 10] }
-static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 6], menu: 0, sel: 0, mt: [0; 3], ma: 0.0, page: false, pn: 0, ps: 0, py: 0.0, pt: [0; 10] });
+struct Row { chips: bool, title: u32, cards: Vec<Card>, col: usize, pos: f32, vel: f32, focus: f32, hero: bool }
+struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 7], menu: usize, sel: usize, mt: [u32; 3], ma: f32, page: bool, pn: usize, ps: usize, py: f32, pt: [u32; 10] }
+static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 7], menu: 0, sel: 0, mt: [0; 3], ma: 0.0, page: false, pn: 0, ps: 0, py: 0.0, pt: [0; 10] });
 
 const VS: &str = "attribute vec2 p;uniform mediump vec4 r;uniform vec2 s;varying vec2 u;void main(){u=p;vec2 q=(r.xy+p*r.zw)/s*2.0-1.0;gl_Position=vec4(q.x,-q.y,0.0,1.0);}";
 const FS: &str = "precision mediump float;varying vec2 u;uniform sampler2D t;uniform mediump vec4 r;uniform vec4 c;uniform float m;\
-void main(){float R=(m>3.5&&m<4.5||m>5.5)?r.w*0.5:14.0;vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+R;float e=length(max(d,0.0))-R;\
+void main(){float R=(m>3.5&&m<4.5||m>5.5&&m<6.5)?r.w*0.5:14.0;vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+R;float e=length(max(d,0.0))-R;\
 float a=1.0-smoothstep(-1.0,1.0,e);vec4 o=m>0.5?texture2D(t,u)*c.a:vec4(c.rgb*c.a,c.a);\
 if(m>1.5){o=vec4(c.a)*smoothstep(-5.0,-3.0,e);}\
 if(m>2.5){o=vec4(0.0,0.0,0.0,c.a*(1.0-smoothstep(0.1,0.75,u.x)));}\
 if(m>3.5){o=vec4(0.937,0.89,0.969,1.0)*c.a;}\
 if(m>4.5){float t2=texture2D(t,u).a*c.a;o=vec4(0.10,0.06,0.19,1.0)*t2;}\
-if(m>5.5){o=vec4(0.12,0.12,0.12,0.12)*c.a;}gl_FragColor=o*a;}";
+if(m>5.5){o=vec4(0.12,0.12,0.12,0.12)*c.a;}\
+if(m>6.5){o=vec4(0.937,0.89,0.969,1.0)*c.a;}gl_FragColor=o*a;}";
 
 unsafe fn shader(kind: u32, src: &str) -> u32 {
     let s = glCreateShader(kind);
@@ -58,7 +59,7 @@ fn spring(p: &mut f32, v: &mut f32, to: f32, dt: f32) {
     *v += (k * (to - *p) - 2.0 * k.sqrt() * *v) * dt;
     *p += *v * dt;
 }
-fn height(r: &Row, k: f32) -> f32 { if r.hero { 640.0 * k } else { 600.0 * k } }
+fn height(r: &Row, k: f32) -> f32 { if r.hero { 843.0 * k } else if r.chips { 179.0 * k } else { 795.0 * k } }
 fn ease(v: &mut f32, to: f32, dt: f32) { *v += (to - *v) * (1.0 - (-14.0 * dt).exp()); }
 
 macro_rules! jni { ($n:ident($($a:ident: $t:ty),*) $(-> $r:ty)? $b:block) => {
@@ -83,7 +84,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_row(row: i32, count: i32) {
     let i = row as usize;
     s.page = false;
     if i == 0 { s.rows.truncate(0); s.row = 0; s.y = 0.0; }
-    s.rows.push(Row { cards: vec![Card::default(); count.unsigned_abs() as usize], hero: count < 0, ..Default::default() });
+    s.rows.push(Row { cards: vec![Card::default(); (count.unsigned_abs() % 1000) as usize], hero: count < 0, chips: count >= 1000, ..Default::default() });
 });
 jni!(Java_com_nuvio_tv_ui_rust_Native_tex(row: i32, col: i32, kind: i32, id: i32) {
     let mut s = S.lock().unwrap();
@@ -109,7 +110,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_key(dir: i32) -> i32 {
         match dir {
             1 => { s.top = false; return (s.row * 1000 + s.rows[s.row].col) as i32; }
             2 => { if s.tab == 0 { return -1; } s.tab -= 1; }
-            3 => { if s.tab < 5 { s.tab += 1; } }
+            3 => { if s.tab < 6 { s.tab += 1; } }
             _ => {}
         }
         return -100 - s.tab as i32;
@@ -151,8 +152,16 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
         }
         return;
     }
-    ease(&mut s.y, target, dt);
-    let mut top = 130.0 * k - s.y;
+    // ölçüler 1920x1080 üzerinden, referans ekran görüntülerinden
+    let (pw, wide, ph, sp, x0) = (315.0 * k, 872.0 * k, 504.0 * k, 16.0 * k, 70.0 * k);
+    let before: f32 = s.rows.iter().take(s.row).map(|r| height(r, k)).sum();
+    let anchor: f32 = match s.rows.get(s.row) { Some(r) if r.hero => 125.0, Some(r) if r.chips => 800.0, _ => 147.0 } * k;
+    ease(&mut s.y, 125.0 * k + before - anchor, dt);
+    // hero rengini arka plana yay
+    if let Some(r) = s.rows.first() {
+        if s.row == 0 && r.hero { if let Some(c) = r.cards.get(r.col) { if c.wide != 0 { quad(s, -20.0, -20.0, s.w + 40.0, s.h + 40.0, c.wide, 1.0, 0.35); } } }
+    }
+    let mut top = 125.0 * k - s.y;
     for i in 0..s.rows.len() {
         let active = i == s.row && !s.top;
         let r = &mut s.rows[i];
@@ -162,57 +171,61 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
         let y0 = top;
         top += height(r, k);
         let r = &s.rows[i];
-        if y0 > s.h || top < 0.0 || i + 1 < s.row { continue; }
-        let x0 = 80.0 * k;
+        if y0 > s.h || top < 0.0 { continue; }
         if r.hero {
-            let (hw, hh) = (s.w - 160.0 * k, 540.0 * k);
-            quad(s, x0, y0, hw, hh, 0, 0.0, 1.0);
+            let (hw, hh) = (s.w - 140.0 * k, 813.0 * k);
             let base = r.pos.floor().max(0.0) as usize;
             let frac = (r.pos - base as f32).clamp(0.0, 1.0);
+            quad(s, x0, y0, hw, hh, 0, 0.0, 1.0);
             for (j, a) in [(base, 1.0), (base + 1, frac)] {
                 if let Some(c) = r.cards.get(j) { if c.wide != 0 { quad(s, x0, y0, hw, hh, c.wide, 1.0, a); } }
             }
-            quad(s, x0, y0, hw, hh, 0, 3.0, 0.9);
-            if let Some(c) = r.cards.get(r.col) {
-                if c.info != 0 {
-                    quad(s, x0 + 56.0 * k, y0 + hh - 100.0 * k, 240.0 * k, 64.0 * k, 0, if active { 4.0 } else { 6.0 }, 1.0);
-                    quad(s, x0 + 56.0 * k, y0 + hh - 270.0 * k, 1000.0 * k, 160.0 * k, c.info, 1.0, 1.0);
-                    if s.pt[9] != 0 { quad(s, x0 + 56.0 * k, y0 + hh - 100.0 * k, 240.0 * k, 64.0 * k, s.pt[9], if active { 5.0 } else { 1.0 }, 1.0); }
-                }
+            quad(s, x0, y0, hw, hh, 0, 3.0, 0.85);
+            if let Some(c) = r.cards.get(r.col) { if c.info != 0 { quad(s, x0 + 83.0 * k, y0 + 250.0 * k, 800.0 * k, 410.0 * k, c.info, 1.0, 1.0); } }
+            quad(s, x0 + 90.0 * k, y0 + 681.0 * k, 274.0 * k, 79.0 * k, 0, 4.0, if active { 1.0 } else { 0.8 });
+            if s.pt[9] != 0 { quad(s, x0 + 90.0 * k, y0 + 681.0 * k, 274.0 * k, 79.0 * k, s.pt[9], 5.0, 1.0); }
+            if active { quad(s, x0, y0, hw, hh, 0, 2.0, 1.0); }
+        } else if r.chips {
+            let off = (r.pos - 5.0).max(0.0);
+            for (j, c) in r.cards.iter().enumerate() {
+                let x = 83.0 * k + (j as f32 - off) * 276.0 * k;
+                let on = active && j == r.col;
+                quad(s, x, y0, 258.0 * k, 116.0 * k, 0, if on { 7.0 } else { 0.0 }, 1.0);
+                if c.poster != 0 { quad(s, x, y0, 258.0 * k, 116.0 * k, c.poster, if on { 5.0 } else { 1.0 }, 1.0); }
             }
-            for j in 0..r.cards.len() {
-                quad(s, x0 + hw / 2.0 + (j as f32 - r.cards.len() as f32 / 2.0) * 34.0 * k, y0 + hh + 18.0 * k,
-                    22.0 * k, 8.0 * k, 0, 0.0, if j == r.col { 1.0 } else { 0.35 });
+        } else {
+            let dim = 0.55 + 0.45 * r.focus;
+            if r.title != 0 { quad(s, 75.0 * k, y0 - 6.0 * k, 800.0 * k, 50.0 * k, r.title, 1.0, dim); }
+            let y = y0 + 48.0 * k;
+            for (j, c) in r.cards.iter().enumerate() {
+                let d = j as f32 - r.pos;
+                let g = (1.0 - d.abs()).max(0.0);
+                let x = x0 + d * (pw + sp) + (wide - pw) * d.clamp(0.0, 1.0);
+                let w = pw + (wide - pw) * g;
+                quad(s, x, y, w, ph, 0, 0.0, 1.0);
+                if c.poster != 0 { quad(s, x, y, w, ph, c.poster, 1.0, 1.0); }
+                if c.wide != 0 && g > 0.01 { quad(s, x, y, w, ph, c.wide, 1.0, g); }
+                if c.info != 0 && j == r.col && r.focus > 0.01 { quad(s, x0, y + ph + 16.0 * k, 900.0 * k, 170.0 * k, c.info, 1.0, g * r.focus); }
             }
-            if active { quad(s, x0, y0, hw, hh, 0, 2.0, r.focus); }
-            continue;
+            if r.focus > 0.01 { quad(s, x0, y, wide, ph, 0, 2.0, r.focus); }
         }
-        if r.title != 0 { quad(s, x0, y0, 800.0 * k, 50.0 * k, r.title, 1.0, 1.0); }
-        let y = y0 + 65.0 * k;
-        for (j, c) in r.cards.iter().enumerate() {
-            let d = j as f32 - r.pos;
-            let g = (1.0 - d.abs()).max(0.0) * r.focus;
-            let x = x0 + d * (cw + gap) + (ww - cw) * d.clamp(0.0, 1.0) * r.focus;
-            let w = cw + (ww - cw) * g;
-            quad(s, x, y, w, ch, 0, 0.0, 1.0);
-            if c.poster != 0 { quad(s, x, y, w, ch, c.poster, 1.0, 1.0); }
-            if c.wide != 0 && g > 0.01 { quad(s, x, y, w, ch, c.wide, 1.0, g); }
-            if c.info != 0 && j == r.col && g > 0.01 { quad(s, x0, y + ch + 15.0 * k, 1000.0 * k, 160.0 * k, c.info, 1.0, g * g); }
-        }
-        if r.focus > 0.01 { quad(s, x0, y, cw + (ww - cw) * r.focus, ch, 0, 2.0, r.focus); }
     }
-    // üst hap menü: seçim kutusu sekmeler arasında kayar
-    let (tw, th) = (230.0 * k, 58.0 * k);
-    let left = (s.w - 6.0 * tw) * 0.5;
-    ease(&mut s.tx, s.tab as f32, dt);
-    let hx = left + s.tx * tw;
-    for i in 0..6 { quad(s, left + i as f32 * tw + 8.0 * k, 30.0 * k, tw - 16.0 * k, th, 0, 6.0, 1.0); }
-    quad(s, hx + 8.0 * k, 30.0 * k, tw - 16.0 * k, th, 0, 4.0, if s.top { 1.0 } else { 0.85 });
-    for i in 0..6 {
-        if s.tabs[i] != 0 {
-            let dark = if (s.tx - i as f32).abs() < 0.5 { 5.0 } else { 1.0 };
-            quad(s, left + i as f32 * tw + 5.0 * k, 29.0 * k, 220.0 * k, 60.0 * k, s.tabs[i], dark, 1.0);
-        }
+    // üst menü: avatar, ana hap, küçük hap. İçerik altından kayar.
+    quad(s, 70.0 * k, 26.0 * k, 74.0 * k, 74.0 * k, 0, 6.0, 1.0);
+    quad(s, 82.0 * k, 38.0 * k, 50.0 * k, 50.0 * k, 0, 4.0, 1.0);
+    quad(s, 1111.0 * k, 39.0 * k, 576.0 * k, 68.0 * k, 0, 6.0, 1.0);
+    quad(s, 1718.0 * k, 41.0 * k, 134.0 * k, 68.0 * k, 0, 6.0, 1.0);
+    let cx = [1156.0, 1245.0, 1354.0, 1479.0, 1614.0, 1754.0, 1816.0];
+    let cw = [76.0, 96.0, 112.0, 132.0, 140.0, 56.0, 56.0];
+    let i = s.tab.min(6);
+    ease(&mut s.tx, i as f32, dt);
+    let a = (s.tx.floor() as usize).min(6);
+    let b = (a + 1).min(6);
+    let f = s.tx - a as f32;
+    let (hc, hw) = (cx[a] + (cx[b] - cx[a]) * f, cw[a] + (cw[b] - cw[a]) * f);
+    quad(s, (hc - hw / 2.0) * k, 47.0 * k, hw * k, 52.0 * k, 0, 4.0, if s.top { 1.0 } else { 0.3 });
+    for t in 0..7 {
+        if s.tabs[t] != 0 { quad(s, (cx[t] - 100.0) * k, 43.0 * k, 200.0 * k, 60.0 * k, s.tabs[t], if s.top && t == s.tab { 5.0 } else { 1.0 }, 1.0); }
     }
     // uzun basma menüsü
     let open = if s.menu > 0 { 1.0 } else { 0.0 };
