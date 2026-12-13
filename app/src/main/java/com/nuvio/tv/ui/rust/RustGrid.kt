@@ -16,14 +16,19 @@ import kotlinx.coroutines.*
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-/** 4 sütunlu poster ızgarası, sağda seçili filmin önizlemesi. */
+/** 4 sutunlu poster izgarasi, sagda secili filmin dusuk bellekli onizlemesi. */
 private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView.Renderer {
     private var title = ""
     private var items: List<Item> = emptyList()
     private var sel = 0
     private var last = 0L
-    private val scope = MainScope()
-    private val images = HashMap<String, Bitmap>()
+    private var lastTitle = ""
+    private var lastInfoKey = ""
+    private var lastBackUrl: String? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val images = object : LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 48
+    }
     private val loading = HashSet<String>()
     private val textures = IntArray(16)
     private val shown = arrayOfNulls<Any>(16)
@@ -37,12 +42,20 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
         isFocusableInTouchMode = true
     }
 
+    override fun onDetachedFromWindow() {
+        scope.cancel()
+        super.onDetachedFromWindow()
+    }
+
     fun submit(name: String, list: List<Item>) {
         val same = name == title && list.map { it.key } == items.map { it.key }
         title = name
         items = list
         if (same) return
         sel = 0
+        lastTitle = ""
+        lastInfoKey = ""
+        lastBackUrl = null
         queueEvent { draw() }
     }
 
@@ -55,6 +68,7 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
         for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T))
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
+        b.recycle()
         Native.pageTex(slot, textures[slot])
     }
 
@@ -80,63 +94,90 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
         c.restore()
     }
 
-    private fun paint(size: Float, color: Int = Color.WHITE) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size
         this.color = color
-        typeface = Fonts.face
+        typeface = Typeface.create(Fonts.face, if (bold) Typeface.BOLD else Typeface.NORMAL)
     }
 
     private fun draw() {
         val m = items.getOrNull(sel) ?: return
-        val back = image(m.wide, 960, 540)
-        val logo = image(m.logo, 460, 200)
-        val panel = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
-        val c = Canvas(panel)
-        if (back != null) {
-            cover(c, back, RectF(1270f, 0f, 1920f, 640f))
-            val fade = Paint()
-            fade.shader = LinearGradient(1270f, 0f, 1520f, 0f, Color.BLACK, 0, Shader.TileMode.CLAMP)
-            c.drawRect(1270f, 0f, 1520f, 640f, fade)
-            fade.shader = LinearGradient(0f, 420f, 0f, 640f, 0, Color.BLACK, Shader.TileMode.CLAMP)
-            c.drawRect(1270f, 420f, 1920f, 640f, fade)
+        if (lastTitle != title) {
+            lastTitle = title
+            val hdr = Bitmap.createBitmap(700, 70, Bitmap.Config.ARGB_8888)
+            Canvas(hdr).drawText("‹   $title", 0f, 52f, paint(44f, bold = true))
+            upload(0, hdr)
         }
-        c.drawText("‹   $title", 90f, 90f, paint(50f))
-        if (logo != null) {
-            val s = minOf(460f / logo.width, 160f / logo.height)
-            c.drawBitmap(logo, null, RectF(1390f, 640f - logo.height * s, 1390f + logo.width * s, 640f), Paint(Paint.FILTER_BITMAP_FLAG))
-        } else c.drawText(TextUtils.ellipsize(m.title, paint(50f), 480f, TextUtils.TruncateAt.END).toString(), 1390f, 630f, paint(50f))
-        var x = 1390f
-        m.rating?.let {
-            val text = "${(it * 10).toInt()}%"
-            c.drawText(text, x, 700f, paint(26f, 0xFF4ADE80.toInt()))
-            x += paint(26f).measureText(text) + 24f
+
+        val back = image(m.wide, 660, 500)
+        val backSig = "${m.key}|${back != null}"
+        if (lastBackUrl != backSig) {
+            lastBackUrl = backSig
+            val bgBmp = Bitmap.createBitmap(660, 500, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bgBmp)
+            if (back != null) {
+                cover(c, back, RectF(0f, 0f, 660f, 500f))
+                val fade = Paint()
+                fade.shader = LinearGradient(0f, 0f, 240f, 0f, 0xFF060A18.toInt(), 0, Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, 240f, 500f, fade)
+                fade.shader = LinearGradient(0f, 280f, 0f, 500f, 0, 0xFF060A18.toInt(), Shader.TileMode.CLAMP)
+                c.drawRect(0f, 280f, 660f, 500f, fade)
+            }
+            upload(1, bgBmp)
         }
-        c.drawText(m.info, x, 700f, paint(26f))
-        c.translate(1390f, 730f)
-        StaticLayout.Builder.obtain(m.desc, 0, m.desc.length, paint(24f, 0xFFE0E0E6.toInt()), 470)
-            .setMaxLines(6).setEllipsize(TextUtils.TruncateAt.END).build().draw(c)
-        upload(1, panel)
+
+        val logo = image(m.logo, 460, 160)
+        val infoSig = "${m.key}|${logo != null}"
+        if (lastInfoKey != infoSig) {
+            lastInfoKey = infoSig
+            val infoBmp = Bitmap.createBitmap(560, 460, Bitmap.Config.ARGB_8888)
+            val c = Canvas(infoBmp)
+            if (logo != null) {
+                val s = minOf(460f / logo.width, 150f / logo.height)
+                c.drawBitmap(logo, null, RectF(0f, 155f - logo.height * s, logo.width * s, 155f), Paint(Paint.FILTER_BITMAP_FLAG))
+            } else {
+                c.drawText(TextUtils.ellipsize(m.title, paint(46f, bold = true), 540f, TextUtils.TruncateAt.END).toString(), 0f, 140f, paint(46f, bold = true))
+            }
+            var x = 0f
+            m.rating?.let {
+                val text = "${(it * 10).toInt()}%"
+                val p = paint(26f, 0xFF4ADE80.toInt(), true)
+                c.drawText(text, x, 208f, p)
+                x += p.measureText(text) + 20f
+            }
+            c.drawText(m.info, x, 208f, paint(25f))
+            c.translate(0f, 238f)
+            StaticLayout.Builder.obtain(m.desc, 0, m.desc.length, paint(23f, 0xFFE0E0E6.toInt()), 540)
+                .setMaxLines(6).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(4f, 1f).build().draw(c)
+            upload(14, infoBmp)
+        }
+
         val first = maxOf(sel / 4 - 1, 0) * 4
         for (n in 0 until 12) {
             val item = items.getOrNull(first + n)
-            val art = item?.let { image(it.poster, 300, 420) }
+            val art = item?.let { image(it.poster, 272, 385) }
             val want: Any? = art ?: item?.key
             if (shown[2 + n] == want && want != null) continue
             shown[2 + n] = want
-            val card = Bitmap.createBitmap(300, 420, Bitmap.Config.ARGB_8888)
+            val card = Bitmap.createBitmap(272, 385, Bitmap.Config.ARGB_8888)
             if (item != null) {
                 val t = Canvas(card)
-                t.drawColor(0xFF1B1B22.toInt())
-                if (art != null) cover(t, art, RectF(0f, 0f, 300f, 420f))
-                else t.drawText(TextUtils.ellipsize(item.title, paint(26f), 270f, TextUtils.TruncateAt.END).toString(), 15f, 215f, paint(26f))
+                t.drawColor(0xFF101730.toInt())
+                if (art != null) cover(t, art, RectF(0f, 0f, 272f, 385f))
+                else t.drawText(TextUtils.ellipsize(item.title, paint(24f), 240f, TextUtils.TruncateAt.END).toString(), 16f, 196f, paint(24f))
             }
             upload(2 + n, card)
         }
-        Native.page(200 + minOf(items.size - first, 12), sel - first)
+        Native.page(200 + minOf(maxOf(items.size - first, 0), 12), sel - first)
     }
 
-    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { Native.init(); textures.fill(0); shown.fill(null) }
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        Native.init(); textures.fill(0); shown.fill(null)
+        lastTitle = ""; lastInfoKey = ""; lastBackUrl = null
+    }
+
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw() }
+
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
         Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f))

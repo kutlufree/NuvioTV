@@ -8,26 +8,51 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.SingletonImageLoader
 import coil3.request.*
 import coil3.toBitmap
+import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
+import com.nuvio.tv.ui.util.localizedGenreLabel
 import kotlinx.coroutines.*
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-internal class Item(val key: String, val title: String, val poster: String?, val wide: String?, val desc: String,
-    val open: () -> Unit, val hold: (() -> Unit)?, val menu: List<Pair<String, () -> Unit>>,
-    val logo: String? = null, val rating: Float? = null, val info: String = "", val genre: String? = null)
+internal class Item(
+    val key: String,
+    val title: String,
+    val poster: String?,
+    val wide: String?,
+    val desc: String,
+    val open: () -> Unit,
+    val hold: (() -> Unit)?,
+    val menu: List<Pair<String, () -> Unit>>,
+    val logo: String? = null,
+    val rating: Float? = null,
+    val info: String = "",
+    val genre: String? = null,
+    val progress: Float = 0f,
+    val badge: String? = null
+)
+
 private class Line(val name: String, val items: List<Item>, val hero: Boolean = false, val chips: Boolean = false)
 
 object Native {
     var homeActive by mutableStateOf(false)
     var nav: (String) -> Unit = {}
     var filter: (String?) -> Unit = {}
+    var profileName by mutableStateOf("")
+    var profileColorHex by mutableStateOf("#1E88E5")
+    var profileAvatarUrl by mutableStateOf<String?>(null)
+    var onSwitchProfile: () -> Unit = {}
+
     @JvmStatic external fun menu(count: Int)
     @JvmStatic external fun page(count: Int, sel: Int)
     @JvmStatic external fun pageTex(slot: Int, id: Int)
@@ -38,28 +63,33 @@ object Native {
     @JvmStatic external fun tex(row: Int, col: Int, kind: Int, id: Int)
     @JvmStatic external fun key(dir: Int): Int
     @JvmStatic external fun frame(dt: Float)
+    @JvmStatic external fun tabSlot(index: Int, cx: Float, cw: Float)
+    @JvmStatic external fun tabBars(p1x: Float, p1w: Float, p2x: Float, p2w: Float, detW: Float)
+    @JvmStatic external fun filterTab(tab: Int)
+    @JvmStatic external fun cardMeta(row: Int, col: Int, progress: Float, hasBadge: Int)
 }
 
 private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView.Renderer {
     private var rows: List<Line> = emptyList()
     private var signature = emptyList<String>()
+    private var profileSig = ""
     private var tab = -1
     private var menu: List<Pair<String, () -> Unit>> = emptyList()
     private var menuSel = 0
     private var held = false
     private var pressed = false
     private val fixed = ArrayList<Int>()
+    private var avatarTex = 0
     private var row = 0
     private var col = 0
     private var last = 0L
-    private val scope = MainScope()
-    // yalnızca GL iş parçacığında kullanılır
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val cache = LinkedHashMap<String, Pair<Int, IntArray>>(64, .75f, true)
     private val pending = HashSet<String>()
+    private var lastMove = 0L
 
     init {
         Fonts.load(context)
-        android.util.Log.i("RustHome", "nuvio rust ekrani acildi")
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
@@ -68,35 +98,157 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         isFocusableInTouchMode = true
     }
 
-    fun submit(next: List<Line>) {
+    override fun onDetachedFromWindow() {
+        scope.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    fun submit(next: List<Line>, pName: String, pColor: String, pAvatar: String?, activeTab: Int) {
+        Native.filterTab(activeTab)
+        val pSig = "$pName|$pColor|${pAvatar.orEmpty()}"
+        if (pSig != profileSig) {
+            profileSig = pSig
+            queueEvent { uploadAvatar(pName, pColor, pAvatar) }
+        }
         rows = next
-        val sig = next.map { l -> l.name + l.items.joinToString { it.key } }
+        val sig = next.map { l -> l.name + l.items.joinToString { it.key + it.progress + it.badge } }
         if (sig == signature) return
         signature = sig
         row = 0; col = 0
         queueEvent { rebuild() }
     }
 
+    private fun uploadAvatar(pName: String, pColor: String, pAvatar: String?) {
+        val drawFallback = {
+            val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            val bg = runCatching { Color.parseColor(pColor) }.getOrDefault(0xFF1E88E5.toInt())
+            c.drawCircle(48f, 48f, 48f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg })
+            val ch = pName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "N"
+            val tp = paint(42f, Color.WHITE, true).apply { textAlign = Paint.Align.CENTER; clearShadowLayer() }
+            c.drawText(ch, 48f, 48f + 15f, tp)
+            if (avatarTex != 0) GLES20.glDeleteTextures(1, intArrayOf(avatarTex), 0)
+            avatarTex = texture(0, 0, 4, bmp)
+        }
+        drawFallback()
+        if (!pAvatar.isNullOrBlank()) {
+            scope.launch(Dispatchers.IO) {
+                val req = ImageRequest.Builder(context).data(pAvatar).size(96, 96).allowHardware(false).build()
+                val src = (SingletonImageLoader.get(context).execute(req) as? SuccessResult)?.image?.toBitmap() ?: return@launch
+                val out = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                val c = Canvas(out)
+                val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                c.drawCircle(48f, 48f, 48f, p)
+                p.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+                val s = maxOf(96f / src.width, 96f / src.height)
+                val dw = src.width * s; val dh = src.height * s
+                c.drawBitmap(src, null, RectF((96 - dw) / 2, (96 - dh) / 2, (96 + dw) / 2, (96 + dh) / 2), p)
+                queueEvent {
+                    if (avatarTex != 0) GLES20.glDeleteTextures(1, intArrayOf(avatarTex), 0)
+                    avatarTex = texture(0, 0, 4, out)
+                }
+            }
+        }
+    }
+
     private fun rebuild() {
         cache.values.forEach { GLES20.glDeleteTextures(1, intArrayOf(it.first), 0) }
         cache.clear(); pending.clear()
-        rows.forEachIndexed { i, r -> Native.row(i, if (r.hero) -r.items.size else if (r.chips) 1000 + r.items.size else r.items.size) }
+        rows.forEachIndexed { i, r ->
+            Native.row(i, if (r.hero) -r.items.size else if (r.chips) 1000 + r.items.size else r.items.size)
+            r.items.forEachIndexed { j, m ->
+                if (m.progress > 0f || m.badge != null) {
+                    Native.cardMeta(i, j, m.progress, if (m.badge != null) 1 else 0)
+                }
+            }
+        }
         fixed.forEach { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
         fixed.clear()
-        listOf("", "Home", "Movies", "TV Shows", "Watchlist", "☁", "⚙").forEachIndexed { n, s ->
-            val b = label(s, 200, 60, if (n >= 5) 34f else 25f)
-            if (n == 0) Canvas(b).apply {
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 4f }
-                drawCircle(97f, 27f, 10f, p); drawLine(104f, 34f, 113f, 43f, p)
-            }
-            fixed += texture(0, n, 4, b)
+        val tabLabels = listOf(
+            context.getString(R.string.nav_home),
+            context.getString(R.string.type_movie),
+            context.getString(R.string.type_series),
+            context.getString(R.string.nav_library)
+        )
+        val tp = paint(24f, Color.WHITE, true).apply { clearShadowLayer() }
+        val widths = FloatArray(8)
+        widths[0] = 72f
+        widths[1] = 66f
+        tabLabels.forEachIndexed { idx, s -> widths[2 + idx] = (tp.measureText(s) + 46f).coerceAtLeast(88f) }
+        widths[6] = 56f
+        widths[7] = 56f
+        val p2w = 136f
+        val p2x = 1850f - p2w
+        val p1w = widths[1] + widths[2] + widths[3] + widths[4] + widths[5] + 24f
+        val p1x = p2x - 24f - p1w
+        var curX = p1x + 12f
+        Native.tabSlot(0, 106f, 72f)
+        for (idx in 1..5) {
+            val cx = curX + widths[idx] * 0.5f
+            Native.tabSlot(idx, cx, widths[idx])
+            curX += widths[idx]
         }
-        Native.pageTex(17, texture(0, 0, 9, label("View Details", 274, 79, 28f)).also { fixed += it })
+        Native.tabSlot(6, p2x + 38f, 52f)
+        Native.tabSlot(7, p2x + p2w - 38f, 52f)
+
+        val detailsText = context.getString(R.string.cw_action_go_to_details)
+        val detW = (paint(25f, Color.WHITE, true).measureText(detailsText) + 74f).coerceIn(220f, 380f)
+        Native.tabBars(p1x, p1w, p2x, p2w, detW)
+
+        // Arama (1), Sekmeler (2..5), Bulut (6), Ayarlar (7)
+        fixed += texture(0, 1, 4, iconSearch())
+        tabLabels.forEachIndexed { idx, s -> fixed += texture(0, 2 + idx, 4, label(s, widths[2 + idx].toInt().coerceAtLeast(200), 60, 24f)) }
+        fixed += texture(0, 6, 4, iconCloud())
+        fixed += texture(0, 7, 4, iconGear())
+
+        Native.pageTex(17, texture(0, 0, 9, label(detailsText, detW.toInt(), 72, 25f)).also { fixed += it })
         load(0, 0)
     }
 
-    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { Native.init(); cache.clear(); pending.clear() }
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); if (rows.isNotEmpty()) rebuild() }
+    private fun iconSearch(): Bitmap {
+        val b = Bitmap.createBitmap(200, 60, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 3.5f; strokeCap = Paint.Cap.ROUND }
+        c.drawCircle(96f, 27f, 10f, p); c.drawLine(104f, 35f, 112f, 43f, p)
+        return b
+    }
+
+    private fun iconCloud(): Bitmap {
+        val b = Bitmap.createBitmap(200, 60, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 3f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        val path = Path().apply {
+            moveTo(91f, 39f); lineTo(111f, 39f)
+            cubicTo(116f, 39f, 118f, 35f, 117f, 31f)
+            cubicTo(116f, 28f, 113f, 26f, 110f, 27f)
+            cubicTo(109f, 21f, 103f, 18f, 97f, 20f)
+            cubicTo(93f, 21f, 91f, 25f, 91f, 28f)
+            cubicTo(86f, 28f, 84f, 32f, 85f, 35f)
+            cubicTo(86f, 38f, 88f, 39f, 91f, 39f)
+        }
+        c.drawPath(path, p)
+        return b
+    }
+
+    private fun iconGear(): Bitmap {
+        val b = Bitmap.createBitmap(200, 60, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 3f }
+        c.drawCircle(100f, 30f, 6f, p)
+        c.drawCircle(100f, 30f, 12f, Paint(p).apply { pathEffect = DashPathEffect(floatArrayOf(5f, 4.4f), 0f); strokeWidth = 5f })
+        return b
+    }
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        Native.init(); cache.clear(); pending.clear(); avatarTex = 0; profileSig = ""
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
+        Native.resize(w, h)
+        if (rows.isNotEmpty()) rebuild()
+        uploadAvatar(Native.profileName, Native.profileColorHex, Native.profileAvatarUrl)
+    }
+
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
         Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f))
@@ -107,24 +259,29 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         for (i in maxOf(focusRow - 1, 0)..minOf(focusRow + 2, rows.lastIndex)) {
             val r = rows[i]
             if (r.chips) {
-                r.items.forEachIndexed { j, m -> put("c$j", i, j, 0) { label(m.title, 258, 116, 28f) } }
+                r.items.forEachIndexed { j, m -> put("c$j", i, j, 0) { label(m.title, 248, 110, 26f) } }
                 continue
             }
             val c = if (i == focusRow) focusCol else 0
             if (r.hero) {
                 r.items.forEachIndexed { j, m ->
-                    later("h$j", i, j, 1, m.wide, 1280, 585) { it?.let { b -> heroArt(crop(b, 1280, 585)) } }
-                    later("hi$j", i, j, 2, m.logo, 420, 140) { heroText(m, it) }
+                    later("h$j", i, j, 1, m.wide, 1280, 585) { it?.let { b -> crop(b, 1280, 585) } }
+                    later("hi$j", i, j, 2, m.logo, 460, 150) { heroText(m, it) }
                 }
                 continue
             }
-            put("t$i", i, 0, 3) { text(r.name, "", 800, 50, 32f) }
+            put("t$i", i, 0, 3) { text(r.name, "", 800, 46, 30f) }
             for (j in maxOf(c - 2, 0)..minOf(c + 7, r.items.lastIndex)) {
                 val m = r.items[j]
-                if (m.poster == null) put("p$i:$j", i, j, 0) { label(m.title, 315, 504, 30f) }
-                else later("p$i:$j", i, j, 0, m.poster, 315, 504) { it?.let { b -> crop(b, 315, 504) } }
-                if (j in c - 1..c + 1 && m.wide != null) {
-                    later("w$i:$j", i, j, 1, m.wide, 872, 504) { it?.let { b -> wideArt(crop(b, 872, 504), m) } }
+                if (m.key.startsWith("more:")) {
+                    put("p$i:$j", i, j, 0) { seeAllCard(m.title, 306, 480) }
+                    if (j in c - 1..c + 1) put("w$i:$j", i, j, 1) { seeAllCard(m.title, 854, 480) }
+                    continue
+                }
+                if (m.poster == null) put("p$i:$j", i, j, 0) { label(m.title, 306, 480, 28f) }
+                else later("p$i:$j", i, j, 0, m.poster, 306, 480) { it?.let { b -> posterArt(crop(b, 306, 480), m) } }
+                if (j in c - 1..c + 1 && (m.wide != null || m.poster != null)) {
+                    later("w$i:$j", i, j, 1, m.wide ?: m.poster, 854, 480) { it?.let { b -> wideArt(crop(b, 854, 480), m) } }
                     later("i$i:$j", i, j, 2, null, 1, 1) { infoText(m) }
                 }
             }
@@ -135,6 +292,20 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         textSize = size; this.color = color
         typeface = Typeface.create(Fonts.face, if (bold) Typeface.BOLD else Typeface.NORMAL)
         setShadowLayer(6f, 0f, 2f, 0xAA000000.toInt())
+    }
+
+    private fun drawThumb(c: Canvas, x: Float, y: Float, size: Float) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF4ADE80.toInt(); style = Paint.Style.FILL }
+        c.drawRoundRect(RectF(x, y - size * 0.55f, x + size * 0.25f, y), 2f, 2f, p)
+        val path = Path().apply {
+            moveTo(x + size * 0.3f, y - size * 0.5f)
+            lineTo(x + size * 0.52f, y - size * 0.92f)
+            quadTo(x + size * 0.68f, y - size * 0.92f, x + size * 0.62f, y - size * 0.58f)
+            lineTo(x + size * 0.92f, y - size * 0.58f)
+            quadTo(x + size, y - size * 0.58f, x + size * 0.9f, y)
+            lineTo(x + size * 0.3f, y); close()
+        }
+        c.drawPath(path, p)
     }
 
     private fun paragraph(c: Canvas, s: String, w: Int, y: Float, size: Float) {
@@ -148,45 +319,70 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private fun metaLine(c: Canvas, m: Item, y: Float, size: Float) {
         var x = 0f
         m.rating?.let {
+            drawThumb(c, x, y - 2f, size * 0.78f)
+            x += size * 0.95f
             val p = paint(size, 0xFF4ADE80.toInt(), true)
             val s = "${(it * 10).toInt()}%"
-            c.drawText(s, x, y, p); x += p.measureText(s) + 14f
+            c.drawText(s, x, y, p); x += p.measureText(s) + 18f
         }
         c.drawText(m.info, x, y, paint(size))
     }
 
     private fun infoText(m: Item): Bitmap {
-        val out = Bitmap.createBitmap(900, 170, Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(900, 165, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
-        metaLine(c, m, 30f, 27f)
-        paragraph(c, m.desc, 920.coerceAtMost(900), 48f, 25f)
+        metaLine(c, m, 28f, 26f)
+        paragraph(c, m.desc, 890, 48f, 24f)
         return out
     }
 
     private fun heroText(m: Item, logo: Bitmap?): Bitmap {
-        val out = Bitmap.createBitmap(800, 410, Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(780, 400, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         if (logo != null) {
-            val s = minOf(420f / logo.width, 140f / logo.height)
+            val s = minOf(460f / logo.width, 150f / logo.height)
             c.drawBitmap(logo, null, RectF(0f, 190f - logo.height * s, logo.width * s, 190f), Paint(Paint.FILTER_BITMAP_FLAG))
-        } else c.drawText(TextUtils.ellipsize(m.title, paint(56f, bold = true), 700f, TextUtils.TruncateAt.END).toString(), 0f, 180f, paint(56f, bold = true))
-        metaLine(c, m, 245f, 28f)
-        paragraph(c, m.desc, 700, 280f, 28f)
+        } else c.drawText(TextUtils.ellipsize(m.title, paint(54f, bold = true), 740f, TextUtils.TruncateAt.END).toString(), 0f, 175f, paint(54f, bold = true))
+        metaLine(c, m, 240f, 26f)
+        paragraph(c, m.desc, 720, 275f, 26f)
         return out
     }
 
-    private fun heroArt(out: Bitmap): Bitmap {
-        val shade = Paint().apply { shader = LinearGradient(128f, 0f, 900f, 0f, 0xE6000000.toInt(), 0, Shader.TileMode.CLAMP) }
-        Canvas(out).drawRect(0f, 0f, 1280f, 585f, shade)
+    private fun drawBadge(c: Canvas, badge: String?, w: Int, h: Int) {
+        if (badge.isNullOrBlank()) return
+        val bp = paint(22f, Color.WHITE, true).apply { clearShadowLayer() }
+        val tw = bp.measureText(badge)
+        val box = RectF(w - tw - 42f, h - 56f, w - 16f, h - 22f)
+        c.drawRoundRect(box, 10f, 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB8090D1C.toInt() })
+        c.drawText(badge, box.left + 13f, box.bottom - 9f, bp)
+    }
+
+    private fun posterArt(out: Bitmap, m: Item): Bitmap {
+        if (m.badge != null) drawBadge(Canvas(out), m.badge, out.width, out.height)
         return out
     }
 
-    /** Geniş kart: altta karartma ve film logosu. */
     private fun wideArt(out: Bitmap, m: Item): Bitmap {
         val c = Canvas(out)
-        val shade = Paint().apply { shader = LinearGradient(0f, 300f, 0f, 504f, 0, 0xCC000000.toInt(), Shader.TileMode.CLAMP) }
-        c.drawRect(0f, 300f, 872f, 504f, shade)
-        c.drawText(TextUtils.ellipsize(m.title.uppercase(), paint(36f, bold = true), 800f, TextUtils.TruncateAt.END).toString(), 28f, 474f, paint(36f, bold = true))
+        val shade = Paint().apply { shader = LinearGradient(0f, 270f, 0f, 480f, 0, 0xD8050814.toInt(), Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 270f, 854f, 480f, shade)
+        c.drawText(TextUtils.ellipsize(m.title.uppercase(), paint(34f, bold = true), 740f, TextUtils.TruncateAt.END).toString(), 28f, 444f, paint(34f, bold = true))
+        drawBadge(c, m.badge, out.width, out.height)
+        return out
+    }
+
+    private fun seeAllCard(labelText: String, w: Int, h: Int): Bitmap {
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(0xFF0E1630.toInt())
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 9f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        val cx = w / 2f; val cy = h / 2f - 28f
+        for (dx in floatArrayOf(-18f, 12f)) {
+            val path = Path().apply { moveTo(cx + dx - 14f, cy - 26f); lineTo(cx + dx + 12f, cy); lineTo(cx + dx - 14f, cy + 26f) }
+            c.drawPath(path, p)
+        }
+        val tp = paint(28f, Color.WHITE, true).apply { textAlign = Paint.Align.CENTER }
+        c.drawText(labelText.uppercase(), cx, cy + 76f, tp)
         return out
     }
 
@@ -209,7 +405,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private fun label(s: String, w: Int, h: Int, size: Float = 28f): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val p = paint(size, bold = true).apply { textAlign = Paint.Align.CENTER }
-        Canvas(out).drawText(s, w / 2f, h / 2f + size * .35f, p)
+        Canvas(out).drawText(TextUtils.ellipsize(s, p, (w - 20).toFloat(), TextUtils.TruncateAt.END).toString(), w / 2f, h / 2f + size * .35f, p)
         return out
     }
 
@@ -254,19 +450,17 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private fun text(title: String, body: String, w: Int, h: Int, size: Float): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = size; typeface = Typeface.create(Fonts.face, Typeface.BOLD) }
-        canvas.drawText(TextUtils.ellipsize(title, paint, w.toFloat(), TextUtils.TruncateAt.END).toString(), 0f, size, paint)
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = size; typeface = Typeface.create(Fonts.face, Typeface.BOLD) }
+        canvas.drawText(TextUtils.ellipsize(title, p, w.toFloat(), TextUtils.TruncateAt.END).toString(), 0f, size, p)
         if (body.isNotEmpty()) {
-            paint.textSize = size * .8f
-            paint.typeface = Fonts.face
-            paint.color = 0xFFB8B8C0.toInt()
+            p.textSize = size * .8f
+            p.typeface = Fonts.face
+            p.color = 0xFFB8B8C0.toInt()
             canvas.translate(0f, size * 1.5f)
-            StaticLayout.Builder.obtain(body, 0, body.length, paint, w).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).build().draw(canvas)
+            StaticLayout.Builder.obtain(body, 0, body.length, p, w).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).build().draw(canvas)
         }
         return out
     }
-
-    private var lastMove = 0L
 
     private fun current() = rows.getOrNull(row)?.items?.getOrNull(col)
 
@@ -302,8 +496,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             KeyEvent.KEYCODE_DPAD_RIGHT -> 3
             else -> return super.onKeyDown(code, event)
         }
-        // basılı tutunca kartlar tek tek geçsin
-        if (event.repeatCount > 0 && event.eventTime - lastMove < 190) return true
+        if (event.repeatCount > 0 && event.eventTime - lastMove < 175) return true
         lastMove = event.eventTime
         val focus = Native.key(dir)
         when {
@@ -332,12 +525,13 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             action?.invoke()
         } else if (tab >= 0) {
             when (tab) {
-                0 -> Native.nav("search")
-                1 -> Native.filter(null)
-                2 -> Native.filter("movie")
-                3 -> Native.filter("series")
-                4 -> Native.nav("library")
-                5 -> Native.nav("addon_manager")
+                0 -> Native.onSwitchProfile()
+                1 -> Native.nav("search")
+                2 -> Native.filter(null)
+                3 -> Native.filter("movie")
+                4 -> Native.filter("series")
+                5 -> Native.nav("library")
+                6 -> Native.nav("addon_manager")
                 else -> Native.nav("settings")
             }
         } else current()?.open?.invoke()
@@ -356,69 +550,140 @@ fun RustHome(
     onRemove: (String, Int?, Int?, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var more by remember { mutableStateOf<String?>(null) }
     var type by remember { mutableStateOf<String?>(null) }
     SideEffect { Native.filter = { type = it; more = null } }
     BackHandler(enabled = more != null) { more = null }
     val shown = rows.filter { r -> type == null || r.items.firstOrNull()?.apiType == type }
     if (rows.isNotEmpty() && rows.first().addonId != "library") SearchSeed.rows = rows
-    val resumeLine = Line("İzlemeye devam et", watching.map { w ->
+
+    val cwTitle = context.getString(R.string.continue_watching)
+    val strResume = context.getString(R.string.cw_resume)
+    val strPlay = context.getString(R.string.detail_btn_play)
+    val strRestart = context.getString(R.string.cw_action_start_from_beginning)
+    val strRemove = context.getString(R.string.cw_action_remove)
+    val strSeeAll = context.getString(R.string.action_see_all)
+
+    val resumeLine = Line(cwTitle, watching.map { w ->
         when (w) {
             is ContinueWatchingItem.InProgress -> w.progress.let { p ->
-                Item("cw" + p.contentId + p.season + p.episode, p.name, p.poster, p.backdrop, w.episodeDescription.orEmpty(),
-                    { onResume(w) }, null, listOf(
-                        "Devam et" to { onResume(w) },
-                        "Baştan oynat" to { onRestart(w) },
-                        "Listeden kaldır" to { onRemove(p.contentId, p.season, p.episode, false) }))
+                val frac = (p.progressPercent?.div(100f)
+                    ?: if (p.duration > 0L) p.position.toFloat() / p.duration else 0f).coerceIn(0f, 1f)
+                val badge = if (p.season != null && p.episode != null) "S${p.season}:E${p.episode}" else null
+                Item(
+                    key = "cw" + p.contentId + p.season + p.episode,
+                    title = p.name,
+                    poster = p.poster,
+                    wide = p.backdrop ?: p.poster,
+                    desc = w.episodeDescription.orEmpty(),
+                    open = { onResume(w) },
+                    hold = null,
+                    menu = listOf(
+                        strResume to { onResume(w) },
+                        strRestart to { onRestart(w) },
+                        strRemove to { onRemove(p.contentId, p.season, p.episode, false) }
+                    ),
+                    progress = frac,
+                    badge = badge
+                )
             }
             is ContinueWatchingItem.NextUp -> w.info.let { n ->
-                Item("nu" + n.videoId, n.name, n.poster, n.backdrop, n.episodeDescription.orEmpty(),
-                    { onResume(w) }, null, listOf(
-                        "Oynat" to { onResume(w) },
-                        "Listeden kaldır" to { onRemove(n.contentId, n.season, n.episode, true) }))
+                val badge = "S${n.season}:E${n.episode}"
+                Item(
+                    key = "nu" + n.videoId,
+                    title = n.name,
+                    poster = n.poster,
+                    wide = n.backdrop ?: n.poster,
+                    desc = n.episodeDescription.orEmpty(),
+                    open = { onResume(w) },
+                    hold = null,
+                    menu = listOf(
+                        strPlay to { onResume(w) },
+                        strRemove to { onRemove(n.contentId, n.season, n.episode, true) }
+                    ),
+                    badge = badge
+                )
             }
         }
     })
+
     val lines = (listOf(resumeLine) + shown.map { r ->
         val id = r.catalogName + r.items.firstOrNull()?.apiType
         val cards = r.items.take(if (more == id) 70 else 20).map { m ->
-            val head = listOfNotNull(m.imdbRating?.let { "★ $it" }, m.releaseInfo, m.genres.firstOrNull()).joinToString(" · ")
-            Item(m.id, m.name, m.poster, m.backdropUrl ?: m.poster, m.description.orEmpty(),
-                { onOpen(m.id, m.apiType, r.addonBaseUrl) }, { onHold(m, r.addonBaseUrl) }, emptyList(),
-                m.logo, m.imdbRating, listOfNotNull(m.releaseInfo, m.genres.firstOrNull()).joinToString("  "), m.genres.firstOrNull())
+            val genreTxt = m.genres.firstOrNull()?.let { localizedGenreLabel(context, it) }
+            Item(
+                key = m.id,
+                title = m.name,
+                poster = m.poster,
+                wide = m.backdropUrl ?: m.poster,
+                desc = m.description.orEmpty(),
+                open = { onOpen(m.id, m.apiType, r.addonBaseUrl) },
+                hold = { onHold(m, r.addonBaseUrl) },
+                menu = emptyList(),
+                logo = m.logo,
+                rating = m.imdbRating,
+                info = listOfNotNull(m.releaseInfo, genreTxt).joinToString("  ·  "),
+                genre = genreTxt
+            )
         }
-        val all = Item("more:" + id, "Tümünü gör", null, null, "", { more = id }, null, emptyList())
+        val all = Item("more:" + id, strSeeAll, null, null, "", { more = id }, null, emptyList())
         Line(r.catalogName, if (more == id) cards else cards + all)
     }).filter { it.items.isNotEmpty() }.take(12).let { all ->
         val first = shown.firstOrNull { it.items.isNotEmpty() }
         if (first == null) all else {
-        val genres = all.flatMap { it.items }.mapNotNull { it.genre }.distinct().take(10)
-        val chips = Line("", genres.map { g -> Item("g:$g", g, null, null, "", { more = "g:$g" }, null, emptyList()) }, chips = true)
-        val hero = Line("", all.first { it.name == first.catalogName }.items.take(6), true)
-        listOfNotNull(hero, chips.takeIf { genres.isNotEmpty() }) + all
+            val genres = all.flatMap { it.items }.mapNotNull { it.genre }.distinct().take(12)
+            val chips = Line("", genres.map { g -> Item("g:$g", g, null, null, "", { more = "g:$g" }, null, emptyList()) }, chips = true)
+            val hero = Line("", all.first { it.name == first.catalogName }.items.take(6), true)
+            listOfNotNull(hero, chips.takeIf { genres.isNotEmpty() }) + all
         }
     }
+
     val open = shown.firstOrNull { it.catalogName + it.items.firstOrNull()?.apiType == more }
-    val grid = open?.let { r ->
-        lines.firstOrNull { l -> !l.hero && !l.chips && l.items.firstOrNull()?.key == r.items.firstOrNull()?.id && l.items.lastOrNull()?.key?.startsWith("more:") == false }
-            ?.items?.chunked(6)?.mapIndexed { n, part -> Line(if (n == 0) r.catalogName else "", part) }
-    }
     DisposableEffect(Unit) {
         Native.homeActive = true
         onDispose { Native.homeActive = false }
     }
-    val full = open?.let { o -> lines.firstOrNull { l -> !l.hero && !l.chips && l.items.firstOrNull()?.key == o.items.firstOrNull()?.id && l.items.lastOrNull()?.key?.startsWith("more:") == false } }
+
+    val full = open?.let { o ->
+        lines.firstOrNull { l ->
+            !l.hero && !l.chips && l.items.firstOrNull()?.key == o.items.firstOrNull()?.id && l.items.lastOrNull()?.key?.startsWith("more:") == false
+        }
+    }
     if (full != null) {
         RustGrid(full.name, full.items)
         return
     }
+    more?.takeIf { it.startsWith("g:") }?.let { gm ->
+        val genreName = gm.drop(2)
+        val filtered = lines.filter { !it.hero && !it.chips }.flatMap { it.items }
+            .filter { it.genre == genreName && !it.key.startsWith("more:") }.distinctBy { it.key }
+        RustGrid(genreName, filtered)
+        return
+    }
+
+    val activeTabIdx = when (type) {
+        "movie" -> 3
+        "series" -> 4
+        else -> 2
+    }
+    val homeView = remember { HomeView(context) }
+    DisposableEffect(lifecycleOwner, homeView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> homeView.onResume()
+                Lifecycle.Event.ON_PAUSE -> homeView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     AndroidView(
         modifier = modifier,
-        factory = { HomeView(it).apply { post { requestFocus() } } },
-        update = { it.submit(grid ?: more?.takeIf { m -> m.startsWith("g:") }?.let { m ->
-            lines.filter { !it.hero && !it.chips }.flatMap { it.items }.filter { "g:" + it.genre == m }.distinctBy { it.key }
-                .chunked(6).mapIndexed { n, part -> Line(if (n == 0) m.drop(2) else "", part) }
-        } ?: lines) },
+        factory = { homeView.apply { post { requestFocus() } } },
+        update = { it.submit(lines, Native.profileName, Native.profileColorHex, Native.profileAvatarUrl, activeTabIdx) },
         onRelease = { it.onPause() }
     )
 }
