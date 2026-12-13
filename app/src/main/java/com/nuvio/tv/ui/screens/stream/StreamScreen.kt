@@ -866,7 +866,6 @@ private fun RightStreamSection(
     var userMovedFromFirstResult by remember { mutableStateOf(shouldRestoreFocusedStream) }
     var firstResultFocusAssigned by remember { mutableStateOf(shouldRestoreFocusedStream) }
     val scope = rememberCoroutineScope()
-    val rewatchQuestion by viewModel.rewatchConsentRepository.question.collectAsStateWithLifecycle()
     var focusJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val orderedAddonNames = remember(availableAddons, sourceChips) {
         buildList {
