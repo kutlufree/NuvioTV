@@ -384,10 +384,12 @@ fun RustHome(
         Line(r.catalogName, if (more == id) cards else cards + all)
     }).filter { it.items.isNotEmpty() }.take(12).let { all ->
         val first = shown.firstOrNull { it.items.isNotEmpty() }
-        if (first == null) all else val genres = all.flatMap { it.items }.mapNotNull { it.genre }.distinct().take(10)
+        if (first == null) all else {
+        val genres = all.flatMap { it.items }.mapNotNull { it.genre }.distinct().take(10)
         val chips = Line("", genres.map { g -> Item("g:$g", g, null, null, "", { more = "g:$g" }, null, emptyList()) }, chips = true)
         val hero = Line("", all.first { it.name == first.catalogName }.items.take(6), true)
         listOfNotNull(hero, chips.takeIf { genres.isNotEmpty() }) + all
+        }
     }
     val open = shown.firstOrNull { it.catalogName + it.items.firstOrNull()?.apiType == more }
     val grid = open?.let { r ->
