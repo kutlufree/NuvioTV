@@ -29,7 +29,6 @@ import com.nuvio.tv.libass.media.widget.AssSubtitleSurfaceView
 import com.nuvio.tv.ui.screens.player.AspectMode
 import com.nuvio.tv.ui.screens.player.NuvioMpvSurfaceView
 import com.nuvio.tv.ui.screens.player.PlaybackTimelineState
-import com.nuvio.tv.ui.screens.player.PlayerDisplayModeUtils
 import com.nuvio.tv.ui.screens.player.PlayerEvent
 import com.nuvio.tv.ui.screens.player.PlayerUiState
 import com.nuvio.tv.ui.screens.player.PlayerViewModel
@@ -240,10 +239,11 @@ class NativePlayerHost(
     }
 
     private fun applyExoLayout(pv: PlayerView, st: PlayerUiState) {
-        val targetResize = PlayerDisplayModeUtils.exoSurfaceResizeMode(
-            tunnelingEnabled = st.tunnelingEnabled,
-            tunneledSurfaceFill = st.tunneledSurfaceFill
-        )
+        val targetResize = if (st.tunnelingEnabled && st.tunneledSurfaceFill) {
+            AspectRatioFrameLayout.RESIZE_MODE_FILL
+        } else {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
         if (pv.resizeMode != targetResize) pv.resizeMode = targetResize
         applyExoAspectMode(pv, st.aspectMode)
     }
@@ -435,7 +435,7 @@ class NativePlayerHost(
             "player",
             JSONObject()
                 .put("active", true)
-                .put("loading", st.showLoadingOverlay || st.showEpisodeAutoPlayLoadingOverlay)
+                .put("loading", st.showLoadingOverlay || st.isEpisodeAutoPlaySearching)
                 .put("loading_msg", st.loadingMessage.orEmpty())
                 .put("loading_progress", (st.loadingProgress ?: 0f).toDouble())
                 .put("playing", st.isPlaying)

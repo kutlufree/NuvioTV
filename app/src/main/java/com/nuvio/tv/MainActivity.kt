@@ -181,6 +181,13 @@ data class SplashBackground(
 )
 val LocalSplashBackground = compositionLocalOf { SplashBackground() }
 
+data class DrawerItem(
+    val route: String,
+    val label: String,
+    val iconRes: Int? = null,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+)
+
 object LocaleCache {
     const val UNSET = "__UNSET__"
     @Volatile var localeTag: String = UNSET
