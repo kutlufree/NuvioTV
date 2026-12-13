@@ -186,6 +186,21 @@ fun AddonManagerScreen(
     onBackPress: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var classic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (com.nuvio.tv.ui.rust.Native.available && !classic) {
+        com.nuvio.tv.ui.rust.RustAddons(
+            addons = uiState.installedAddons,
+            installing = uiState.isInstalling,
+            error = uiState.error,
+            onInstall = {
+                viewModel.onInstallUrlChange(it)
+                viewModel.installAddon()
+            },
+            onRemove = { viewModel.removeAddon(it) },
+            onClassic = { classic = true }
+        )
+        return
+    }
     val addonToggleFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val addonRemoveFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
     fun toggleFocusRequesterFor(baseUrl: String): FocusRequester =

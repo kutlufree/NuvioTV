@@ -143,6 +143,16 @@ fun LibraryScreen(
     val uiState by viewModel.uiState.collectAsState()
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
     val watchedSeriesIds by viewModel.watchedSeriesIds.collectAsState()
+    var classic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (com.nuvio.tv.ui.rust.Native.available && !classic) {
+        com.nuvio.tv.ui.rust.RustLibrary(
+            entries = uiState.visibleItems,
+            loading = uiState.isLoading,
+            onOpen = onNavigateToDetail,
+            onClassic = { classic = true }
+        )
+        return
+    }
     val activityContext = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }

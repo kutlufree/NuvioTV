@@ -188,6 +188,20 @@ fun SettingsScreen(
     experienceModeViewModel: ExperienceModeSettingsViewModel = hiltViewModel(),
     partyViewModel: PartyViewModel = hiltViewModel()
 ) {
+    var classic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (com.nuvio.tv.ui.rust.Native.available && !classic) {
+        com.nuvio.tv.ui.rust.RustSettings(
+            listOf(
+                "Eklentiler" to onNavigateToAddons,
+                "Plugin'ler" to onNavigateToPlugins,
+                "Katalog sırası" to onNavigateToCatalogOrder,
+                "Koleksiyonlar" to onNavigateToCollections,
+                "Profiller" to onNavigateToManageProfiles,
+                "Oynatma, görünüm ve diğer ayarlar" to { classic = true }
+            )
+        )
+        return
+    }
     val isPrimaryProfileActive by profileViewModel.isPrimaryProfileActive.collectAsStateWithLifecycle()
     val isAddonManagementReadOnly by profileViewModel.isAddonManagementReadOnly.collectAsStateWithLifecycle()
     val isWatchPartyAvailable by partyViewModel.party.available.collectAsStateWithLifecycle()

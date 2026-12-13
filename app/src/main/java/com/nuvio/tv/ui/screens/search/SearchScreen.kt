@@ -146,6 +146,19 @@ fun SearchScreen(
     onOpenDiscover: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustSearch(
+            submitted = uiState.submittedQuery,
+            searching = uiState.isSearching,
+            rows = uiState.catalogRows,
+            onSearch = {
+                viewModel.onEvent(SearchEvent.QueryChanged(it))
+                viewModel.onEvent(SearchEvent.SubmitSearch)
+            },
+            onOpen = onNavigateToDetail
+        )
+        return
+    }
     val watchedMovieIds by viewModel.watchedMovieIds.collectAsState()
     val watchedSeriesIds by viewModel.watchedSeriesIds.collectAsState()
     val context = LocalContext.current
