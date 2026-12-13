@@ -92,6 +92,7 @@ fun NuvioNavHost(
                     BackgroundTrailerLayer(controller = controller)
                 }
                 PlaybackNavHost(navController, startDestination, hideBuiltInHeaders, discoverIsRoot)
+                if (com.nuvio.tv.ui.rust.Native.available) com.nuvio.tv.ui.rust.RustInputHost()
             }
         }
     }
@@ -121,6 +122,7 @@ private fun PlaybackNavHost(
 ) {
     val playbackAvailability = LocalPlaybackAvailability.current
     val context = LocalContext.current
+    com.nuvio.tv.ui.rust.RuntimeAuthKeys.init(context)
     val backgroundTrailerController = LocalBackgroundTrailerController.current
     fun isLeavingFramedHeroTrailer(): Boolean {
         val controller = backgroundTrailerController ?: return false

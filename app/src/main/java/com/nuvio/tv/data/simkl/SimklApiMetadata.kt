@@ -1,6 +1,7 @@
 package com.nuvio.tv.data.simkl
 
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.ui.rust.RuntimeAuthKeys
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 data class SimklApiConfiguration(
@@ -20,7 +21,7 @@ fun buildSimklApiUrl(
     query.filterKeys { it !in SIMKL_REQUIRED_QUERY_KEYS }.forEach { (key, value) ->
         builder.addQueryParameter(key, value)
     }
-    builder.addQueryParameter("client_id", configuration.clientId)
+    builder.addQueryParameter("client_id", configuration.clientId.ifBlank { RuntimeAuthKeys.simklClientId() })
     builder.addQueryParameter("app-name", configuration.appName)
     builder.addQueryParameter("app-version", configuration.appVersion)
     return builder.build().toString()
@@ -40,7 +41,7 @@ fun simklRequestHeaders(
 }
 
 fun defaultSimklApiConfiguration(): SimklApiConfiguration = SimklApiConfiguration(
-    clientId = BuildConfig.SIMKL_CLIENT_ID,
+    clientId = RuntimeAuthKeys.simklClientId(),
     appName = BuildConfig.SIMKL_APP_NAME.ifBlank { "nuvio" },
     appVersion = BuildConfig.VERSION_NAME.ifBlank { "dev" }
 )

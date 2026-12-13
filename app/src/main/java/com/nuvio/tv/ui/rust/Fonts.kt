@@ -41,3 +41,13 @@ internal fun fadeEdgesAlpha(bmp: Bitmap, leftFadeRatio: Float = 0.45f, bottomFad
 internal fun android.opengl.GLSurfaceView.force720p() {
     holder.setFixedSize(1280, 720)
 }
+
+internal fun android.opengl.GLSurfaceView.step30(lastNs: Long, tick: Runnable): Long {
+    val now = System.nanoTime()
+    val dt = if (lastNs == 0L) 0.016f else ((now - lastNs) / 1e9f).coerceIn(0.001f, 0.033f)
+    if (Native.frame(dt) != 0) {
+        removeCallbacks(tick)
+        postOnAnimation(tick)
+    }
+    return now
+}

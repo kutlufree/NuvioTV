@@ -53,7 +53,7 @@ object Native {
     @JvmStatic external fun row(row: Int, count: Int)
     @JvmStatic external fun tex(row: Int, col: Int, kind: Int, id: Int)
     @JvmStatic external fun key(dir: Int): Int
-    @JvmStatic external fun frame(dt: Float)
+    @JvmStatic external fun frame(dt: Float): Int
     @JvmStatic external fun tabSlot(index: Int, cx: Float, cw: Float)
     @JvmStatic external fun tabBars(p1x: Float, p1w: Float, p2x: Float, p2w: Float, detW: Float)
     @JvmStatic external fun filterTab(tab: Int)
@@ -62,6 +62,7 @@ object Native {
     @JvmStatic external fun streamMeta(area: Int, chipCount: Int, chipFocus: Int, chipActive: Int)
     @JvmStatic external fun chipSlot(index: Int, x: Float, w: Float, status: Int)
     @JvmStatic external fun restoreFocus(row: Int, col: Int)
+    @JvmStatic external fun playerHud(flags: Int, dcnt: Int, dsel: Int, mcnt: Int, msel: Int, up: Int, dim: Float)
 }
 
 private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView.Renderer {
@@ -79,6 +80,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private var row = 0
     private var col = 0
     private var last = 0L
+    private val renderTick = Runnable { requestRender() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val pinned = HashMap<String, Pair<Int, IntArray>>()
@@ -107,13 +109,14 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(this)
+        renderMode = RENDERMODE_WHEN_DIRTY
         isFocusable = true
         isFocusableInTouchMode = true
     }
 
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
-    fun onReenter() {
+    fun onReenter() { requestRender();
         queueEvent {
             if (gridTitle != null) drawGrid()
             else if (rows.isNotEmpty()) restoreHomeFromCache()
@@ -164,10 +167,10 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
                 if (m.progress > 0f || m.badge != null) Native.cardMeta(i, j, m.progress, if (m.badge != null) 1 else 0)
             }
         }
-        pinned.values.forEach { (id, at) -> Native.tex(at[0], at[1], at[2], id) }
-        cache.values.forEach { (id, at) -> Native.tex(at[0], at[1], at[2], id) }
-        if (avatarTex != 0) Native.tex(0, 0, 4, avatarTex)
-        if (detailsTex != 0) Native.pageTex(17, detailsTex)
+        pinned.values.forEach { (id, at) -> Native.tex(at[0], at[1], at[2], id); requestRender() }
+        cache.values.forEach { (id, at) -> Native.tex(at[0], at[1], at[2], id); requestRender() }
+        if (avatarTex != 0) Native.tex(0, 0, 4, avatarTex); requestRender()
+        if (detailsTex != 0) Native.pageTex(17, detailsTex); requestRender()
         Native.restoreFocus(row, col)
         load(row, col)
     }
@@ -239,7 +242,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         fixed += texture(0, 6, 4, iconCloud())
         fixed += texture(0, 7, 4, iconGear())
         detailsTex = texture(0, 0, 9, label(detailsText, detW.toInt(), 72, 25f)).also { fixed += it }
-        Native.pageTex(17, detailsTex)
+        Native.pageTex(17, detailsTex); requestRender()
         Native.restoreFocus(row, col)
         load(row, col)
     }
@@ -280,23 +283,22 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
+        requestRender()
         Native.resize(w, h)
         if (gridTitle != null) drawGrid() else if (rows.isNotEmpty()) rebuild()
         uploadAvatar(Native.profileName, Native.profileColorHex, Native.profileAvatarUrl)
     }
 
     private val uploads = ArrayDeque<() -> Unit>()
-    private var worst = 0f
-    private var frames = 0
 
     override fun onDrawFrame(gl: GL10?) {
-        val now = System.nanoTime()
-        val ms = (now - last) / 1e6f
-        if (last != 0L && ms < 500f) worst = maxOf(worst, ms)
-        if (++frames == 120) { android.util.Log.i("RustPerf", "en yavas kare ${worst.toInt()} ms, bekleyen ${uploads.size}"); frames = 0; worst = 0f }
         uploads.removeFirstOrNull()?.invoke()
-        Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f))
-        last = now
+        uploads.removeFirstOrNull()?.invoke()
+        last = step30(last, renderTick)
+        if (uploads.isNotEmpty()) {
+            removeCallbacks(renderTick)
+            postOnAnimation(renderTick)
+        }
     }
 
     private fun load(focusRow: Int, focusCol: Int) {
@@ -343,7 +345,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
         b.recycle()
-        Native.pageTex(slot, gridTex[slot])
+        Native.pageTex(slot, gridTex[slot]); requestRender()
     }
 
     private fun gridImage(url: String?, w: Int, h: Int): Bitmap? {
@@ -366,7 +368,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             uploadGridSlot(0, hdr)
         }
         val m = gridItems.getOrNull(gridSel)
-        if (m == null) { Native.page(200, 0); return }
+        if (m == null) { Native.page(200, 0); requestRender(); return }
         val back = gridImage(m.wide ?: m.poster, 780, 540)
         val backSig = "${m.key}|${back != null}"
         if (gridLastBack != backSig) {
@@ -427,7 +429,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             }
             uploadGridSlot(2 + n, card)
         }
-        Native.page(200 + minOf(maxOf(gridItems.size - first, 0), 12), gridSel - first)
+        Native.page(200 + minOf(maxOf(gridItems.size - first, 0), 12), gridSel - first); requestRender()
     }
 
     private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -521,7 +523,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             val out = make(src)
             queueEvent {
                 pending.remove(key)
-                if (out != null && snapshot === signature) uploads.add { if (snapshot === signature && pinned[key] == null) pinned[key] = texture(i, j, kind, out) to intArrayOf(i, j, kind) }
+                if (out != null && snapshot === signature) uploads.add { if (snapshot === signature && pinned[key] == null) pinned[key] = texture(i, j, kind, out) to intArrayOf(i, j, kind) }; requestRender()
             }
         }
     }
@@ -536,7 +538,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         scope.launch(Dispatchers.IO) {
             val src = RustBitmapCache.fetch(context, url, w, h)
             val out = make(src)
-            queueEvent { pending.remove(key); if (out != null && snapshot === signature) uploads.add { if (snapshot === signature) upload(key, i, j, kind, out) } }
+            queueEvent { pending.remove(key); if (out != null && snapshot === signature) uploads.add { if (snapshot === signature) upload(key, i, j, kind, out) }; requestRender() }
         }
     }
 
@@ -552,7 +554,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         for (p in intArrayOf(GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_LINEAR)
         for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0); b.recycle()
-        if (kind != 9) Native.tex(i, j, kind, id[0])
+        if (kind != 9) Native.tex(i, j, kind, id[0]); requestRender()
         return id[0]
     }
 
@@ -561,7 +563,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         cache[key] = texture(i, j, kind, b) to intArrayOf(i, j, kind)
         while (cache.size > 60) {
             val old = cache.entries.iterator().next(); val (tex, at) = old.value
-            Native.tex(at[0], at[1], at[2], 0); GLES20.glDeleteTextures(1, intArrayOf(tex), 0); cache.remove(old.key)
+            Native.tex(at[0], at[1], at[2], 0); requestRender(); GLES20.glDeleteTextures(1, intArrayOf(tex), 0); cache.remove(old.key)
         }
     }
 
@@ -586,7 +588,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
 
     private fun showMenu(list: List<Pair<String, () -> Unit>>) {
         menu = list; menuSel = 0
-        queueEvent { list.forEachIndexed { n, e -> fixed += texture(0, n, 5, label(e.first, 480, 80)) }; Native.menu(list.size) }
+        queueEvent { list.forEachIndexed { n, e -> fixed += texture(0, n, 5, label(e.first, 480, 80)) }; Native.menu(list.size); requestRender() }
     }
 
     private fun isOk(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
@@ -613,15 +615,15 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             }
             return true
         }
-        if (code == KeyEvent.KEYCODE_BACK && menu.isNotEmpty()) { menu = emptyList(); Native.menu(0); return true }
+        if (code == KeyEvent.KEYCODE_BACK && menu.isNotEmpty()) { menu = emptyList(); Native.menu(0); requestRender(); return true }
         val dir = when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> 0; KeyEvent.KEYCODE_DPAD_DOWN -> 1
             KeyEvent.KEYCODE_DPAD_LEFT -> 2; KeyEvent.KEYCODE_DPAD_RIGHT -> 3
             else -> return super.onKeyDown(code, event)
         }
-        if (event.repeatCount > 0 && event.eventTime - lastMove < 140) return true
+        if (event.repeatCount > 0 && event.eventTime - lastMove < 65) return true
         lastMove = event.eventTime
-        val focus = Native.key(dir)
+        val focus = Native.key(dir); requestRender()
         when {
             focus >= 1_000_000 -> menuSel = focus - 1_000_000
             focus <= -100 -> tab = -100 - focus
@@ -637,7 +639,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         if (!pressed) return true
         pressed = false; if (held) return true
         if (menu.isNotEmpty()) {
-            val action = menu.getOrNull(menuSel)?.second; menu = emptyList(); Native.menu(0); action?.invoke()
+            val action = menu.getOrNull(menuSel)?.second; menu = emptyList(); Native.menu(0); requestRender(); action?.invoke()
         } else if (tab >= 0) {
             when (tab) {
                 0 -> Native.onSwitchProfile(); 1 -> Native.nav("search"); 2 -> Native.filter(null)
@@ -735,7 +737,7 @@ fun RustHome(
     }
     AndroidView(
         modifier = modifier,
-        factory = { homeView.apply { post { requestFocus() } } },
+        factory = { homeView.apply { if (visibility != View.VISIBLE) { visibility = View.VISIBLE; onResume(); onReenter() }; post { requestFocus() } } },
         update = { it.submit(lines, Native.profileName, Native.profileColorHex, Native.profileAvatarUrl, activeTabIdx, gridTitle, gridItems) },
         onRelease = { it.visibility = View.GONE; it.onPause() }
     )

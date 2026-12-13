@@ -171,6 +171,24 @@ fun AuthQrSignInScreen(
         }
     }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustAuthQr(
+            uiState = uiState,
+            usesEmailLogin = useEmailLogin,
+            isSignedIn = isSignedIn,
+            isOnboarding = isOnboardingMode,
+            onSignInEmail = viewModel::signIn,
+            onSignUpEmail = viewModel::signUp,
+            onPollQr = viewModel::pollQrLogin,
+            onClaimSyncCode = viewModel::claimSyncCode,
+            onRefreshQr = {
+                if (isSignedIn) viewModel.signOut() else viewModel.startQrLogin()
+            },
+            onContinue = { continueFromAuthScreen() },
+            onBack = { leaveAuthScreen() }
+        )
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()

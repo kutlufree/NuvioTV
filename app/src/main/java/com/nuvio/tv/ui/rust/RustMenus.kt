@@ -1,14 +1,11 @@
 package com.nuvio.tv.ui.rust
 
-import android.app.AlertDialog
 import android.content.Context
 import android.graphics.*
 import android.opengl.*
 import android.text.*
 import android.view.KeyEvent
 import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -44,7 +41,9 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
     private var sig = ""
     private var lastLeftSig = ""
     private var sel = 0
+    private val selByPage = HashMap<String, Int>()
     private var last = 0L
+    private val renderTick = Runnable { requestRender() }
     private val textures = IntArray(22)
     private val rowSigs = arrayOfNulls<String>(7)
     private val hdrSigs = arrayOfNulls<String>(7)
@@ -56,22 +55,26 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(this)
+        renderMode = RENDERMODE_WHEN_DIRTY
         isFocusable = true
         isFocusableInTouchMode = true
     }
 
-    fun onReenter() {
+    fun onReenter() { requestRender();
         queueEvent { lastLeftSig = ""; rowSigs.fill(null); hdrSigs.fill(null); draw() }
     }
 
     fun submit(next: MenuListData) {
         val nSig = "${next.pageTitle}|${next.pageSubtitle}|${next.leftIcon}|${next.hint}|" +
             next.items.joinToString { "${it.section}:${it.title}:${it.subtitle}:${it.icon}:${it.toggle}" }
+        val prevTitle = data.pageTitle
         data = next
         if (nSig == sig) return
-        val pageChanged = next.pageTitle != data.pageTitle
+        val pageChanged = next.pageTitle != prevTitle
+        if (pageChanged && prevTitle.isNotEmpty()) selByPage[prevTitle] = sel
         sig = nSig
-        sel = if (pageChanged) 0 else sel.coerceIn(0, maxOf(next.items.lastIndex, 0))
+        val restored = if (pageChanged) (selByPage[next.pageTitle] ?: 0) else sel
+        sel = restored.coerceIn(0, maxOf(next.items.lastIndex, 0))
         lastLeftSig = ""
         rowSigs.fill(null)
         hdrSigs.fill(null)
@@ -88,7 +91,7 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
         b.recycle()
-        Native.pageTex(slot, textures[slot])
+        Native.pageTex(slot, textures[slot]); requestRender()
     }
 
     private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -186,7 +189,7 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
                 val hb = Bitmap.createBitmap(1160, 40, Bitmap.Config.ARGB_8888)
                 Canvas(hb).drawText(data.hint, 0f, 28f, paint(22f, 0xFF9FB0D8.toInt()))
                 upload(11, hb)
-            } else Native.pageTex(11, 0)
+            } else Native.pageTex(11, 0); requestRender()
         }
 
         val items = data.items
@@ -196,8 +199,8 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
         for (i in 0 until 7) {
             val item = visible.getOrNull(i)
             if (item == null) {
-                if (rowSigs[i] != null) { rowSigs[i] = null; Native.pageTex(2 + i, 0) }
-                if (hdrSigs[i] != null) { hdrSigs[i] = null; Native.pageTex(12 + i, 0) }
+                if (rowSigs[i] != null) { rowSigs[i] = null; Native.pageTex(2 + i, 0); requestRender() }
+                if (hdrSigs[i] != null) { hdrSigs[i] = null; Native.pageTex(12 + i, 0); requestRender() }
                 continue
             }
             val prevSection = if (first + i > 0) items[first + i - 1].section else null
@@ -208,7 +211,7 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
                     val hb = Bitmap.createBitmap(640, 32, Bitmap.Config.ARGB_8888)
                     Canvas(hb).drawText(showHdr.uppercase(), 0f, 24f, paint(20f, 0xFF9FB0D8.toInt(), true))
                     upload(12 + i, hb)
-                } else Native.pageTex(12 + i, 0)
+                } else Native.pageTex(12 + i, 0); requestRender()
             }
 
             val focused = (first + i) == sel
@@ -249,18 +252,14 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
                 upload(2 + i, rb)
             }
         }
-        Native.page(600 + visible.size, sel - first)
+        Native.page(600 + visible.size, sel - first); requestRender()
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         Native.init(); textures.fill(0); lastLeftSig = ""; rowSigs.fill(null); hdrSigs.fill(null)
     }
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw() }
-    override fun onDrawFrame(gl: GL10?) {
-        val now = System.nanoTime()
-        Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f))
-        last = now
-    }
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw(); requestRender() }
+    override fun onDrawFrame(gl: GL10?) { last = step30(last, renderTick) }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         val items = data.items
@@ -298,27 +297,12 @@ internal fun RustMenuScreen(
     }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
-        factory = { view.apply { post { requestFocus() } } },
+        factory = { view.apply { if (visibility != View.VISIBLE) { visibility = View.VISIBLE; onResume(); onReenter() }; post { requestFocus() } } },
         update = { it.submit(MenuListData(title, subtitle, leftIcon, hint, items)) },
         onRelease = { it.visibility = View.GONE; it.onPause() }
     )
 }
 
-internal fun askText(context: Context, title: String, onText: (String) -> Unit) {
-    val input = EditText(context).apply {
-        setSingleLine()
-        imeOptions = EditorInfo.IME_ACTION_DONE
-    }
-    val dialog = AlertDialog.Builder(context).setTitle(title).setView(input).create()
-    input.setOnEditorActionListener { _, _, _ ->
-        val text = input.text.toString().trim()
-        dialog.dismiss()
-        if (text.isNotEmpty()) onText(text)
-        true
-    }
-    dialog.show()
-    input.requestFocus()
-}
 
 @Composable
 fun RustAddons(

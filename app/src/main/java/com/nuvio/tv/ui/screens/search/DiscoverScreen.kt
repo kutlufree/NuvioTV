@@ -79,6 +79,10 @@ fun DiscoverScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustDiscover(viewModel = viewModel, onNavigateToDetail = onNavigateToDetail)
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()

@@ -56,6 +56,20 @@ fun TrackingSettingsScreen(
         runCatching { initialFocusRequester.requestFocus() }
     }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustSettingsRouter(
+            onNavigateToAddons = {},
+            onNavigateToPlugins = {},
+            onNavigateToCatalogOrder = {},
+            onNavigateToCollections = {},
+            onNavigateToAuthQrSignIn = {},
+            onNavigateToManageProfiles = {},
+            onNavigateToSupportersContributors = {},
+            onNavigateToLicensesAttributions = {},
+            initialPage = "tracking"
+        )
+        return
+    }
     SettingsStandaloneScaffold(
         title = stringResource(R.string.settings_tracking_title),
         subtitle = stringResource(R.string.settings_tracking_description),

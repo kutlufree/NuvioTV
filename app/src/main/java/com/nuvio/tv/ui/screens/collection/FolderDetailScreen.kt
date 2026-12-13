@@ -116,6 +116,16 @@ fun FolderDetailScreen(
     val followLayoutFocusState by viewModel.followLayoutFocusState.collectAsStateWithLifecycle()
     val tabFocusStates by viewModel.tabFocusStates.collectAsStateWithLifecycle()
     val folder = uiState.folder
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustFolderDetail(
+            isLoading = uiState.isLoading,
+            folder = folder,
+            tabs = uiState.tabs,
+            onOpen = onNavigateToDetail,
+            onBack = onBack
+        )
+        return
+    }
 
     if (uiState.isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -55,6 +55,13 @@ fun AboutScreen(
     onBackPress: () -> Unit = {}
 ) {
     BackHandler { onBackPress() }
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustAbout(
+            onNavigateToSupportersContributors = onNavigateToSupportersContributors,
+            onNavigateToLicensesAttributions = onNavigateToLicensesAttributions
+        )
+        return
+    }
 
     SettingsStandaloneScaffold(
         title = stringResource(R.string.about_title),

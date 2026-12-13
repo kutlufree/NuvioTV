@@ -62,6 +62,10 @@ fun CalendarScreen(
     var contentHasFocus by remember { mutableStateOf(false) }
 
     BackHandler(enabled = contentHasFocus) { runCatching { switcherRequester.requestFocus() } }
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustCalendar(viewModel = viewModel, onEpisodeClick = onEpisodeClick)
+        return
+    }
 
     Column(
         modifier = Modifier

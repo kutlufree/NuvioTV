@@ -46,6 +46,7 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
     private var logoBmp: Bitmap? = null
     private val textures = IntArray(12)
     private var last = 0L
+    private val renderTick = Runnable { requestRender() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     init {
@@ -55,13 +56,14 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(this)
+        renderMode = RENDERMODE_WHEN_DIRTY
         isFocusable = true
         isFocusableInTouchMode = true
     }
 
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
-    fun onReenter() { queueEvent { bgBmp?.let { upload(0, it, false) }; draw() } }
+    fun onReenter() { requestRender(); queueEvent { bgBmp?.let { upload(0, it, false) }; draw() } }
 
     fun submit(next: DetailData) {
         val nextMediaSig = "${next.id}|${next.backdrop}|${next.logo}"
@@ -105,7 +107,7 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
         for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
         if (recycle) b.recycle()
-        Native.pageTex(slot, textures[slot])
+        Native.pageTex(slot, textures[slot]); requestRender()
     }
 
     private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -171,18 +173,18 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
             Canvas(b).drawText(TextUtils.ellipsize(item.first, paint(28f, bold = true), 520f, TextUtils.TruncateAt.END).toString(), 22f, 41f, paint(28f, bold = true).apply { clearShadowLayer() })
             upload(2 + i, b)
         }
-        Native.page(400 + d.items.size.coerceAtMost(8), sel)
+        Native.page(400 + d.items.size.coerceAtMost(8), sel); requestRender()
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { Native.init(); textures.fill(0) }
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); bgBmp?.let { upload(0, it, false) }; draw() }
-    override fun onDrawFrame(gl: GL10?) { val now = System.nanoTime(); Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f)); last = now }
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); bgBmp?.let { upload(0, it, false) }; draw(); requestRender() }
+    override fun onDrawFrame(gl: GL10?) { last = step30(last, renderTick) }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         val d = data ?: return super.onKeyDown(code, event)
         when (code) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (sel > 0) { sel--; Native.page(400 + d.items.size.coerceAtMost(8), sel) }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (sel < d.items.lastIndex.coerceAtMost(7)) { sel++; Native.page(400 + d.items.size.coerceAtMost(8), sel) }
+            KeyEvent.KEYCODE_DPAD_UP -> if (sel > 0) { sel--; Native.page(400 + d.items.size.coerceAtMost(8), sel); requestRender() }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (sel < d.items.lastIndex.coerceAtMost(7)) { sel++; Native.page(400 + d.items.size.coerceAtMost(8), sel); requestRender() }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 if (event.repeatCount == 0) { pressed = true; held = false }
                 else if (pressed && !held) { held = true; d.items.getOrNull(sel)?.third?.invoke() }
@@ -268,7 +270,7 @@ internal fun RustDetail(
     }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
-        factory = { view.apply { post { requestFocus() } } },
+        factory = { view.apply { if (visibility != View.VISIBLE) { visibility = View.VISIBLE; onResume(); onReenter() }; post { requestFocus() } } },
         update = { it.submit(data) },
         onRelease = { it.visibility = View.GONE; it.onPause() }
     )

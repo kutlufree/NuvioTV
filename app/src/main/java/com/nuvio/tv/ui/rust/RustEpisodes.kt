@@ -38,6 +38,7 @@ private class EpisodesView(context: Context) : GLSurfaceView(context), GLSurface
     private var season = 0
     private var sel = 0
     private var last = 0L
+    private val renderTick = Runnable { requestRender() }
     private var pressed = false
     private var held = false
     private var lastHeadSig = ""
@@ -57,13 +58,14 @@ private class EpisodesView(context: Context) : GLSurfaceView(context), GLSurface
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(this)
+        renderMode = RENDERMODE_WHEN_DIRTY
         isFocusable = true
         isFocusableInTouchMode = true
     }
 
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
-    fun onReenter() { queueEvent { lastHeadSig = ""; lastBgUrl = null; shownEp.fill(null); draw() } }
+    fun onReenter() { requestRender(); queueEvent { lastHeadSig = ""; lastBgUrl = null; shownEp.fill(null); draw() } }
 
     fun submit(videos: List<Video>, wSet: Set<Pair<Int, Int>>, pMap: Map<Pair<Int, Int>, WatchProgress>) {
         val wChanged = wSet != watched || pMap.size != progressMap.size
@@ -86,7 +88,7 @@ private class EpisodesView(context: Context) : GLSurfaceView(context), GLSurface
         for (p in intArrayOf(GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_LINEAR)
         for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0); b.recycle()
-        Native.pageTex(slot, textures[slot])
+        Native.pageTex(slot, textures[slot]); requestRender()
     }
 
     private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -183,12 +185,12 @@ private class EpisodesView(context: Context) : GLSurfaceView(context), GLSurface
             x.drawText(v.released.orEmpty().take(10), 0f, 84f, paint(24f, 0xFF9FB0D8.toInt()))
             upload(6 + i, text)
         }
-        Native.page(100 + visible.size, sel - first)
+        Native.page(100 + visible.size, sel - first); requestRender()
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { Native.init(); textures.fill(0); lastHeadSig = ""; lastBgUrl = null; shownEp.fill(null) }
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw() }
-    override fun onDrawFrame(gl: GL10?) { val now = System.nanoTime(); Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f)); last = now }
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw(); requestRender() }
+    override fun onDrawFrame(gl: GL10?) { last = step30(last, renderTick) }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         when (code) {
@@ -237,7 +239,7 @@ fun RustEpisodes(
     }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
-        factory = { view.apply { post { requestFocus() } } },
+        factory = { view.apply { if (visibility != View.VISIBLE) { visibility = View.VISIBLE; onResume(); onReenter() }; post { requestFocus() } } },
         update = { it.name = name; it.meta = meta; it.backdrop = backdrop; it.play = onPlay; it.toggleWatched = onToggleWatched; it.submit(videos, watchedEpisodes, episodeProgressMap) },
         onRelease = { it.visibility = View.GONE; it.onPause() }
     )

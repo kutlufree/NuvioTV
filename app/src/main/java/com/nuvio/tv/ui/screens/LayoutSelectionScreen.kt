@@ -70,6 +70,10 @@ fun LayoutSelectionScreen(
         continueFocusRequester.requestFocus()
     }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustLayoutSelection(viewModel = viewModel, onContinue = onContinue)
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()

@@ -88,6 +88,20 @@ fun ThemeSettingsScreen(
 ) {
     BackHandler { onBackPress() }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustSettingsRouter(
+            onNavigateToAddons = {},
+            onNavigateToPlugins = {},
+            onNavigateToCatalogOrder = {},
+            onNavigateToCollections = {},
+            onNavigateToAuthQrSignIn = {},
+            onNavigateToManageProfiles = {},
+            onNavigateToSupportersContributors = {},
+            onNavigateToLicensesAttributions = {},
+            initialPage = "appearance"
+        )
+        return
+    }
     SettingsStandaloneScaffold(
         title = stringResource(R.string.appearance_title),
         subtitle = stringResource(R.string.appearance_subtitle)

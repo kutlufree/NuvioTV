@@ -1370,6 +1370,93 @@ fun PlayerScreen(
             )
         }
 
+        if (com.nuvio.tv.ui.rust.Native.available) {
+            val partyBannerText = partyState.party?.let { party ->
+                val waitingNames = if (partyPlayback?.paused == true && partyPlayback?.waiting == true) {
+                    PartySync.waitingMemberIds(party, emptySet())
+                        .filter { it != party.memberId }
+                        .mapNotNull { id -> party.member(id)?.displayName }
+                } else emptyList()
+                val noticeText = partyNotice?.let { notice -> partyNoticeText(notice) }
+                val partyPausedBehind = uiState.partyBehind && !uiState.isPlaying && !uiState.isBuffering
+                if ((uiState.showControls || waitingNames.isNotEmpty() || !party.connected || noticeText != null || partyPausedBehind) && !uiState.showPartyPanel && uiState.error == null) {
+                    when {
+                        !party.connected -> stringResource(R.string.party_reconnecting)
+                        waitingNames.isNotEmpty() -> stringResource(R.string.party_waiting_for, waitingNames.joinToString())
+                        partyPlayback?.waiting == true -> stringResource(R.string.party_waiting)
+                        noticeText != null -> noticeText
+                        partyPausedBehind -> stringResource(R.string.party_paused_for_you)
+                        uiState.partyBehind -> uiState.partyBehindMs?.let { stringResource(R.string.party_behind, formatPlaybackTime(it)) }
+                        else -> null
+                    }
+                } else null
+            }
+            com.nuvio.tv.ui.rust.RustPlayerHud(
+                uiState = uiState,
+                viewModel = viewModel,
+                playerBadges = playerBadges,
+                controlsVisible = playerControlsVisible,
+                seekVisible = seekOverlayVisible,
+                postPlayMode = postPlayOverlayMode,
+                postPlayRecommendationVisible = postPlayRecommendationState.isVisible,
+                postPlayRecommendationHasTarget = postPlayRecommendationState.recommendation != null,
+                shouldConfirmNextEpisodeOnEnd = shouldConfirmNextEpisodeOnEnd,
+                nextEpisodeForEndPrompt = nextEpisodeForEndPrompt,
+                reportCodeVisible = reportCodeVisible,
+                partySupported = partyAvailable && viewModel.canUseParty,
+                partyActive = partyState.party != null,
+                partyStatusText = partyBannerText,
+                partyMemberCount = partyState.party?.members?.size ?: 0,
+                partyState = partyState,
+                partyCanStart = partyCanUse,
+                partyCanShare = viewModel.currentPartyStream() != null,
+                partyMedia = viewModel.partyMedia,
+                onPartyStart = { viewModel.startParty() },
+                onPartySwitch = { viewModel.switchParty() },
+                onPartyWatch = { media ->
+                    viewModel.onEvent(PlayerEvent.OnDismissPartyPanel)
+                    viewModel.stopAndRelease()
+                    onOpenPartyMedia(media)
+                },
+                onPartyLeave = {
+                    viewModel.onEvent(PlayerEvent.OnDismissPartyPanel)
+                    viewModel.party.leave()
+                },
+                onPartyEnd = {
+                    viewModel.onEvent(PlayerEvent.OnDismissPartyPanel)
+                    viewModel.party.end()
+                },
+                onPartyRemove = { id -> viewModel.party.removeMember(id) },
+                onPartyHostOnly = { enabled -> viewModel.party.setHostOnly(enabled) },
+                onPartySharing = { enabled -> viewModel.party.setSharing(enabled) },
+                onPartyCatchUp = {
+                    viewModel.catchUpParty()
+                    viewModel.onEvent(PlayerEvent.OnDismissPartyPanel)
+                },
+                onOpenExternal = {
+                    if (!externalHandoffInProgress && !uiState.isServerStream) {
+                        externalHandoffInProgress = true
+                        val timeline = viewModel.playbackTimeline.value
+                        val completed = !timeline.isLive && timeline.duration > 0L &&
+                            (timeline.currentPosition.toFloat() / timeline.duration.toFloat()) >= WatchProgress.COMPLETED_THRESHOLD
+                        viewModel.launchInExternalPlayer(context, timeline.currentPosition) { launched ->
+                            externalHandoffInProgress = false
+                            if (launched && !exitDispatched) {
+                                exitDispatched = true
+                                val (focusSeason, focusEpisode) = uiState.returnFocusSeasonEpisode(completed)
+                                currentOnBackPress(uiState.currentVideoId, focusSeason, focusEpisode, autoPlayEnabledForBack, completed)
+                            }
+                        }
+                    }
+                },
+                onContinueEndPrompt = continueToNextEpisodeFromEndPrompt,
+                onReturnDetailsEndPrompt = returnToDetailsFromEndPrompt,
+                onBack = handleBackPress,
+                onExitPlayer = exitPlayer,
+                onExitFromError = exitPlayerFromError,
+                onReturnContainerFocus = { runCatching { containerFocusRequester.requestFocus() } }
+            )
+        } else {
         LoadingOverlay(
             visible = (uiState.showLoadingOverlay || uiState.showEpisodeAutoPlayLoadingOverlay) &&
                 uiState.error == null && !postPlayRecommendationState.isVisible,
@@ -2251,6 +2338,7 @@ fun PlayerScreen(
                 onDismiss = { viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay) },
                 brightness = uiState.playerControlsBrightness
             )
+        }
         }
     }
 }

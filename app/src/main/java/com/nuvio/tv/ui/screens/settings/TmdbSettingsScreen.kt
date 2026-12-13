@@ -39,6 +39,20 @@ fun TmdbSettingsScreen(
 ) {
     BackHandler { onBackPress() }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustSettingsRouter(
+            onNavigateToAddons = {},
+            onNavigateToPlugins = {},
+            onNavigateToCatalogOrder = {},
+            onNavigateToCollections = {},
+            onNavigateToAuthQrSignIn = {},
+            onNavigateToManageProfiles = {},
+            onNavigateToSupportersContributors = {},
+            onNavigateToLicensesAttributions = {},
+            initialPage = "tmdb"
+        )
+        return
+    }
     SettingsStandaloneScaffold(
         title = stringResource(R.string.tmdb_title),
         subtitle = stringResource(R.string.tmdb_subtitle)

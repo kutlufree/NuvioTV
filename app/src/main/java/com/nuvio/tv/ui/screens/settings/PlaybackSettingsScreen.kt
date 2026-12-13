@@ -37,6 +37,20 @@ fun PlaybackSettingsScreen(
 ) {
     BackHandler { onBackPress() }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustSettingsRouter(
+            onNavigateToAddons = {},
+            onNavigateToPlugins = {},
+            onNavigateToCatalogOrder = {},
+            onNavigateToCollections = {},
+            onNavigateToAuthQrSignIn = {},
+            onNavigateToManageProfiles = {},
+            onNavigateToSupportersContributors = {},
+            onNavigateToLicensesAttributions = {},
+            initialPage = "playback"
+        )
+        return
+    }
     SettingsStandaloneScaffold(
         title = stringResource(R.string.playback_title),
         subtitle = stringResource(R.string.playback_subtitle)

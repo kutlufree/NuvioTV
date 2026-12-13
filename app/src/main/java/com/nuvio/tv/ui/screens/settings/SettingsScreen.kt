@@ -188,13 +188,7 @@ fun SettingsScreen(
     experienceModeViewModel: ExperienceModeSettingsViewModel = hiltViewModel(),
     partyViewModel: PartyViewModel = hiltViewModel()
 ) {
-    var classic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    var rustJumpCategory by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    androidx.activity.compose.BackHandler(enabled = com.nuvio.tv.ui.rust.Native.available && classic) {
-        classic = false
-        rustJumpCategory = null
-    }
-    if (com.nuvio.tv.ui.rust.Native.available && !classic) {
+    if (com.nuvio.tv.ui.rust.Native.available) {
         com.nuvio.tv.ui.rust.RustSettingsRouter(
             onNavigateToAddons = onNavigateToAddons,
             onNavigateToPlugins = onNavigateToPlugins,
@@ -202,10 +196,9 @@ fun SettingsScreen(
             onNavigateToCollections = onNavigateToCollections,
             onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
             onNavigateToManageProfiles = onNavigateToManageProfiles,
-            onOpenClassic = {
-                rustJumpCategory = null
-                classic = true
-            }
+            onNavigateToSupportersContributors = onNavigateToSupportersContributors,
+            onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
+            onNavigateToWatchParty = onNavigateToWatchParty
         )
         return
     }
@@ -248,11 +241,6 @@ fun SettingsScreen(
             visibleSections.firstOrNull()?.category ?: SettingsCategory.APPEARANCE
         )
     }
-    LaunchedEffect(rustJumpCategory, visibleSections) {
-        val target = rustJumpCategory?.let { n -> SettingsCategory.entries.firstOrNull { it.name == n } }
-        if (target != null && visibleSections.any { it.category == target }) {
-            selectedCategory = target
-        }
     }
     val railFocusRequesters = remember(visibleSections) {
         visibleSections.associate { it.category to FocusRequester() }

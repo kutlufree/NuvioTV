@@ -57,6 +57,7 @@ private class StreamView(context: Context) : GLSurfaceView(context), GLSurfaceVi
     private var chipFoc = 1
     private var sel = 0
     private var last = 0L
+    private val renderTick = Runnable { requestRender() }
     private var leftSig = ""
     private var chipSig = ""
     private var lastStatusSig = ""
@@ -76,13 +77,14 @@ private class StreamView(context: Context) : GLSurfaceView(context), GLSurfaceVi
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(this)
+        renderMode = RENDERMODE_WHEN_DIRTY
         isFocusable = true
         isFocusableInTouchMode = true
     }
 
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
-    fun onReenter() {
+    fun onReenter() { requestRender();
         queueEvent {
             leftSig = ""; chipSig = ""; lastStatusSig = ""
             shownCards.fill(null); shownHeaders.fill(null)
@@ -184,7 +186,7 @@ private class StreamView(context: Context) : GLSurfaceView(context), GLSurfaceVi
         for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
         if (recycle) b.recycle()
-        Native.pageTex(slot, textures[slot])
+        Native.pageTex(slot, textures[slot]); requestRender()
     }
 
     private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -309,7 +311,7 @@ private class StreamView(context: Context) : GLSurfaceView(context), GLSurfaceVi
                 sc.drawText(TextUtils.ellipsize(msg, paint(30f), 800f, TextUtils.TruncateAt.END).toString(), 410f, 70f, paint(30f).apply { textAlign = Paint.Align.CENTER })
                 upload(23, sb)
             }
-            Native.page(500, 0)
+            Native.page(500, 0); requestRender()
             return
         }
 
@@ -364,12 +366,12 @@ private class StreamView(context: Context) : GLSurfaceView(context), GLSurfaceVi
             }
             upload(12 + i, card)
         }
-        Native.page(500 + visible.size, sel - first)
+        Native.page(500 + visible.size, sel - first); requestRender()
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { Native.init(); textures.fill(0); leftSig = ""; chipSig = ""; lastStatusSig = ""; shownCards.fill(null); shownHeaders.fill(null) }
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); bgBmp?.let { upload(0, it, false) }; draw() }
-    override fun onDrawFrame(gl: GL10?) { val now = System.nanoTime(); Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f)); last = now }
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); bgBmp?.let { upload(0, it, false) }; draw(); requestRender() }
+    override fun onDrawFrame(gl: GL10?) { last = step30(last, renderTick) }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         when (code) {
@@ -446,7 +448,7 @@ internal fun RustStream(
     }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
-        factory = { view.apply { post { requestFocus() } } },
+        factory = { view.apply { if (visibility != View.VISIBLE) { visibility = View.VISIBLE; onResume(); onReenter() }; post { requestFocus() } } },
         update = {
             it.onSelectAddon = onAddonFilterSelected
             it.onRefresh = onRefresh

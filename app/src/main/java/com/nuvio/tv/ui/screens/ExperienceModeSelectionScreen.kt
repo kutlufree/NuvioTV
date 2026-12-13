@@ -81,6 +81,10 @@ fun ExperienceModeSelectionScreen(
         }
     }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustExperienceMode(viewModel = viewModel, onContinue = onContinue)
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()

@@ -89,6 +89,10 @@ fun CatalogOrderScreen(
     BackHandler(enabled = uiState.movingKey == null) {
         onBackPress()
     }
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustCatalogOrder(viewModel = viewModel, onBackPress = onBackPress)
+        return
+    }
 
     Box(
         modifier = Modifier

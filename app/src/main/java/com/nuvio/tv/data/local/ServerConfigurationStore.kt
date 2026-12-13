@@ -2,6 +2,7 @@ package com.nuvio.tv.data.local
 
 import android.content.Context
 import com.nuvio.tv.BuildConfig
+import com.nuvio.tv.ui.rust.RuntimeAuthKeys
 import com.nuvio.tv.domain.model.ServerCapabilities
 import com.nuvio.tv.domain.model.ServerConfiguration
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -13,6 +14,7 @@ class ServerConfigurationStore @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) {
     fun loadActive(): ServerConfiguration {
+        RuntimeAuthKeys.init(context)
         if (!BuildConfig.FEATURE_CUSTOM_SERVER_CONNECTIONS_ENABLED) return officialConfiguration()
         val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
         if (!preferences.getBoolean(KEY_CUSTOM_ENABLED, false)) return officialConfiguration()
@@ -60,8 +62,8 @@ class ServerConfigurationStore @Inject constructor(
             .commit()
 
     private fun officialConfiguration() = ServerConfiguration(
-        backendUrl = BuildConfig.SUPABASE_URL.trimEnd('/'),
-        publishableKey = BuildConfig.SUPABASE_ANON_KEY,
+        backendUrl = RuntimeAuthKeys.supabaseUrl().trimEnd('/'),
+        publishableKey = RuntimeAuthKeys.supabaseAnonKey(),
         capabilities = ServerCapabilities(
             emailPasswordAuth = false,
             tvLogin = true,

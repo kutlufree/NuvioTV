@@ -98,6 +98,10 @@ fun LicensesAttributionsScreen(
     onBackPress: () -> Unit
 ) {
     BackHandler { onBackPress() }
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustLicenses()
+        return
+    }
 
     val firstFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {

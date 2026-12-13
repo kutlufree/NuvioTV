@@ -118,6 +118,10 @@ fun PluginScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     BackHandler { onBackPress() }
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustPlugins(viewModel = viewModel, onBackPress = onBackPress)
+        return
+    }
 
     Box(
         modifier = Modifier

@@ -50,6 +50,7 @@ private class SearchView(context: Context) : GLSurfaceView(context), GLSurfaceVi
     private var cat = 0
     private var sel = 0
     private var last = 0L
+    private val renderTick = Runnable { requestRender() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val images = object : LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 48
@@ -65,13 +66,14 @@ private class SearchView(context: Context) : GLSurfaceView(context), GLSurfaceVi
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(this)
+        renderMode = RENDERMODE_WHEN_DIRTY
         isFocusable = true
         isFocusableInTouchMode = true
     }
 
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
-    fun onReenter() { queueEvent { lastTopSig = ""; lastListSig = ""; shown.fill(null); draw() } }
+    fun onReenter() { requestRender(); queueEvent { lastTopSig = ""; lastListSig = ""; shown.fill(null); draw() } }
 
     fun submit(next: List<Category>) {
         val sig = query + status + next.joinToString { it.name + it.items.size }
@@ -86,7 +88,7 @@ private class SearchView(context: Context) : GLSurfaceView(context), GLSurfaceVi
         for (p in intArrayOf(GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_LINEAR)
         for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0); b.recycle()
-        Native.pageTex(slot, textures[slot])
+        Native.pageTex(slot, textures[slot]); requestRender()
     }
 
     private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -162,7 +164,7 @@ private class SearchView(context: Context) : GLSurfaceView(context), GLSurfaceVi
             }
             upload(2 + n, card)
         }
-        Native.page(300 + minOf(maxOf(items.size - first, 0), 15), if (area == 3) sel - first else 99)
+        Native.page(300 + minOf(maxOf(items.size - first, 0), 15), if (area == 3) sel - first else 99); requestRender()
     }
 
     private fun ask() {
@@ -177,8 +179,8 @@ private class SearchView(context: Context) : GLSurfaceView(context), GLSurfaceVi
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { Native.init(); textures.fill(0); shown.fill(null); lastTopSig = ""; lastListSig = "" }
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw() }
-    override fun onDrawFrame(gl: GL10?) { val now = System.nanoTime(); Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f)); last = now }
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw(); requestRender() }
+    override fun onDrawFrame(gl: GL10?) { last = step30(last, renderTick) }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         val items = cats.getOrNull(cat)?.items.orEmpty()
@@ -249,7 +251,7 @@ fun RustSearch(submitted: String, searching: Boolean, rows: List<CatalogRow>, on
     }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
-        factory = { view.apply { post { requestFocus() } } },
+        factory = { view.apply { if (visibility != View.VISIBLE) { visibility = View.VISIBLE; onResume(); onReenter() }; post { requestFocus() } } },
         update = {
             it.query = submitted
             it.status = context.getString(if (searching) R.string.stream_finding_source else R.string.search_no_results_title)

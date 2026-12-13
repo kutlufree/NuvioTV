@@ -172,6 +172,10 @@ fun SupportersContributorsScreen(
         pendingContributorRestoreKey = null
     }
 
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustSupportersContributors(viewModel = viewModel)
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()

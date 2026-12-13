@@ -25,13 +25,16 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private val textures = IntArray(10)
     private var logo: Bitmap? = null
     private var last = 0L
+    private val renderTick = Runnable { requestRender() }
     private val scope = MainScope()
 
     init {
         Fonts.load(context)
+        force720p()
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         setRenderer(this)
+        renderMode = RENDERMODE_WHEN_DIRTY
         isFocusable = true
         isFocusableInTouchMode = true
     }
@@ -72,7 +75,7 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
-        Native.pageTex(slot, textures[slot])
+        Native.pageTex(slot, textures[slot]); requestRender()
     }
 
     private fun text(w: Int, h: Int, title: String, body: String, size: Float): Bitmap {
@@ -108,16 +111,12 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
         val visible = data.items.drop(first).take(5)
         upload(1, text(1100, 500, data.title, data.body, 60f))
         visible.forEachIndexed { i, item -> upload(2 + i, text(900, 70, item.first, "", 30f)) }
-        Native.page(visible.size, sel - first)
+        Native.page(visible.size, sel - first); requestRender()
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { Native.init(); textures.fill(0) }
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); bg?.let { upload(0, it) }; draw() }
-    override fun onDrawFrame(gl: GL10?) {
-        val now = System.nanoTime()
-        Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f))
-        last = now
-    }
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); bg?.let { upload(0, it) }; draw(); requestRender() }
+    override fun onDrawFrame(gl: GL10?) { last = step30(last, renderTick) }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         when (code) {

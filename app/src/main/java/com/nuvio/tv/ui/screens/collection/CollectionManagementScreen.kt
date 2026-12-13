@@ -94,6 +94,10 @@ fun CollectionManagementScreen(
     onBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustCollections(viewModel = viewModel, onNavigateToEditor = onNavigateToEditor, onBack = onBack)
+        return
+    }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

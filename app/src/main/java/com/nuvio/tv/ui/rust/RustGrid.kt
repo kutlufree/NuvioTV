@@ -26,6 +26,7 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private var items: List<Item> = emptyList()
     private var sel = 0
     private var last = 0L
+    private val renderTick = Runnable { requestRender() }
     private var lastTitle = ""
     private var lastInfoKey = ""
     private var lastBackUrl: String? = null
@@ -44,13 +45,14 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(this)
+        renderMode = RENDERMODE_WHEN_DIRTY
         isFocusable = true
         isFocusableInTouchMode = true
     }
 
     override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 
-    fun onReenter() { queueEvent { lastTitle = ""; lastInfoKey = ""; lastBackUrl = null; shown.fill(null); draw() } }
+    fun onReenter() { requestRender(); queueEvent { lastTitle = ""; lastInfoKey = ""; lastBackUrl = null; shown.fill(null); draw() } }
 
     fun submit(name: String, list: List<Item>) {
         val same = name == title && list.map { it.key } == items.map { it.key }
@@ -66,7 +68,7 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
         for (p in intArrayOf(GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_LINEAR)
         for (p in intArrayOf(GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_TEXTURE_WRAP_T)) GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0); b.recycle()
-        Native.pageTex(slot, textures[slot])
+        Native.pageTex(slot, textures[slot]); requestRender()
     }
 
     private fun image(url: String?, w: Int, h: Int): Bitmap? {
@@ -152,12 +154,12 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
             }
             upload(2 + n, card)
         }
-        Native.page(200 + minOf(maxOf(items.size - first, 0), 12), sel - first)
+        Native.page(200 + minOf(maxOf(items.size - first, 0), 12), sel - first); requestRender()
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { Native.init(); textures.fill(0); shown.fill(null); lastTitle = ""; lastInfoKey = ""; lastBackUrl = null }
-    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw() }
-    override fun onDrawFrame(gl: GL10?) { val now = System.nanoTime(); Native.frame(((now - last) / 1e9f).coerceIn(0f, .05f)); last = now }
+    override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { Native.resize(w, h); draw(); requestRender() }
+    override fun onDrawFrame(gl: GL10?) { last = step30(last, renderTick) }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         val next = when (code) {
@@ -187,7 +189,7 @@ internal fun RustGrid(title: String, items: List<Item>) {
     }
     AndroidView(
         modifier = Modifier.fillMaxSize(),
-        factory = { view.apply { post { requestFocus() } } },
+        factory = { view.apply { if (visibility != View.VISIBLE) { visibility = View.VISIBLE; onResume(); onReenter() }; post { requestFocus() } } },
         update = { it.submit(title, items) },
         onRelease = { it.visibility = View.GONE; it.onPause() }
     )

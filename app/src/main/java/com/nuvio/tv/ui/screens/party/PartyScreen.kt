@@ -105,6 +105,15 @@ fun PartyScreen(
     val backdropMedia = if (mode == PartyScreenMode.Join) previewMedia else shown?.media
 
     BackHandler { onBackPress() }
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustPartyScreen(
+            initialCode = initialCode,
+            onBackPress = onBackPress,
+            onWatch = onWatch,
+            viewModel = viewModel
+        )
+        return
+    }
 
     LaunchedEffect(joined) {
         val current = joined ?: return@LaunchedEffect

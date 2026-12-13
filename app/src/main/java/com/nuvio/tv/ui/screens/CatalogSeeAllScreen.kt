@@ -200,6 +200,10 @@ fun CatalogSeeAllScreen(
         }
     }
 
+    if (com.nuvio.tv.ui.rust.Native.available && catalogRow != null && catalogRow.items.isNotEmpty()) {
+        com.nuvio.tv.ui.rust.RustCatalogGrid(row = catalogRow, onOpen = onNavigateToDetail)
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()

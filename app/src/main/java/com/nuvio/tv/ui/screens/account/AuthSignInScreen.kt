@@ -35,6 +35,10 @@ fun AuthSignInScreen(
     onSuccess: () -> Unit = {}
 ) {
     BackHandler { onBackPress() }
+    if (com.nuvio.tv.ui.rust.Native.available) {
+        com.nuvio.tv.ui.rust.RustAuthSignIn(onNavigateToQrSignIn = onNavigateToQrSignIn, onBackPress = onBackPress)
+        return
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
