@@ -161,54 +161,21 @@ private fun PlaybackNavHost(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            val from = initialState.destination.route.orEmpty()
-            val to = targetState.destination.route.orEmpty()
-            val isAutoPlayNav = targetState.arguments
-                ?.getString("autoPlayNav")
-                ?.toBooleanStrictOrNull() == true
-            if (isStreamToPlayer(from, to) && isAutoPlayNav) {
-                EnterTransition.None
-            } else {
-                fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-            }
+            if (com.nuvio.tv.ui.rust.Native.available) EnterTransition.None
+            else fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
         },
         exitTransition = {
-            val from = initialState.destination.route.orEmpty()
-            val to = targetState.destination.route.orEmpty()
-            val isAutoPlayNav = targetState.arguments
-                ?.getString("autoPlayNav")
-                ?.toBooleanStrictOrNull() == true
-            if (isStreamToPlayer(from, to) && isAutoPlayNav) {
-                ExitTransition.None
-            } else if (isLeavingFramedHeroTrailer()) {
-                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium), targetAlpha = 1f)
-            } else {
-                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-            }
+            if (com.nuvio.tv.ui.rust.Native.available) ExitTransition.None
+            else if (isLeavingFramedHeroTrailer()) fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium), targetAlpha = 1f)
+            else fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
         },
         popEnterTransition = {
-            val from = initialState.destination.route.orEmpty()
-            val to = targetState.destination.route.orEmpty()
-            val isAutoPlayNav = initialState.arguments
-                ?.getString("autoPlayNav")
-                ?.toBooleanStrictOrNull() == true
-            if (isPlayerToStream(from, to) && isAutoPlayNav) {
-                EnterTransition.None
-            } else {
-                fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-            }
+            if (com.nuvio.tv.ui.rust.Native.available) EnterTransition.None
+            else fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
         },
         popExitTransition = {
-            val from = initialState.destination.route.orEmpty()
-            val to = targetState.destination.route.orEmpty()
-            val isAutoPlayNav = initialState.arguments
-                ?.getString("autoPlayNav")
-                ?.toBooleanStrictOrNull() == true
-            if (isPlayerToStream(from, to) && isAutoPlayNav) {
-                ExitTransition.None
-            } else {
-                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-            }
+            if (com.nuvio.tv.ui.rust.Native.available) ExitTransition.None
+            else fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
         }
     ) {
         composable(Screen.ExperienceModeSelection.route) {

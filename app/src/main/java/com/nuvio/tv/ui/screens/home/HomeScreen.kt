@@ -262,21 +262,36 @@ fun HomeScreen(
         }
     }
 
-    // Rust ana ekranı Compose yükleme kapısını beklemez
-    if (uiState.homeLayout == HomeLayout.MODERN && com.nuvio.tv.ui.rust.Native.available &&
-        uiState.catalogRows.any { it.items.isNotEmpty() }
-    ) {
+    // Rust ana ekranı: yuklenirken bile eski Compose ekranini gosterme
+    if (com.nuvio.tv.ui.rust.Native.available) {
         LaunchedEffect(startupLoadingState) { startupLoadingState?.complete = true }
-        com.nuvio.tv.ui.rust.RustHome(
-            rows = uiState.catalogRows,
-            watching = uiState.continueWatchingItems,
-            onOpen = onNavigateToDetailStable,
-            onHold = onCatalogItemLongPress,
-            onResume = onContinueWatchingClickStable,
-            onRestart = onContinueWatchingStartFromBeginningStable,
-            onRemove = onRemoveContinueWatchingStable,
-            modifier = Modifier.fillMaxSize()
-        )
+        if (uiState.catalogRows.any { it.items.isNotEmpty() }) {
+            com.nuvio.tv.ui.rust.RustHome(
+                rows = uiState.catalogRows,
+                watching = uiState.continueWatchingItems,
+                onOpen = onNavigateToDetailStable,
+                onHold = onCatalogItemLongPress,
+                onResume = onContinueWatchingClickStable,
+                onRestart = onContinueWatchingStartFromBeginningStable,
+                onRemove = onRemoveContinueWatchingStable,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color(0xFF050711)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!uiState.isLoading && uiState.error != null) {
+                    Text(
+                        text = uiState.error.orEmpty(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = androidx.compose.ui.graphics.Color.White
+                    )
+                }
+            }
+        }
         return
     }
 

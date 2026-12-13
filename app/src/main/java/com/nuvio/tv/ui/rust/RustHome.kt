@@ -61,6 +61,7 @@ object Native {
     @JvmStatic external fun epMeta(seasonCount: Int, seasonSel: Int)
     @JvmStatic external fun streamMeta(area: Int, chipCount: Int, chipFocus: Int, chipActive: Int)
     @JvmStatic external fun chipSlot(index: Int, x: Float, w: Float, status: Int)
+    @JvmStatic external fun restoreFocus(row: Int, col: Int)
 }
 
 private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView.Renderer {
@@ -125,7 +126,18 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         val sig = next.map { l -> l.name + l.items.joinToString { it.key + it.progress + it.badge } }
         val homeChanged = sig != signature
         rows = next
-        if (homeChanged) { signature = sig; row = 0; col = 0 }
+        if (homeChanged) {
+            val sameStructure = signature.isEmpty() || next.size == signature.size
+            signature = sig
+            if (sameStructure) {
+                row = RustBitmapCache.savedRow.coerceIn(0, maxOf(next.lastIndex, 0))
+                val maxCol = next.getOrNull(row)?.items?.lastIndex ?: 0
+                col = RustBitmapCache.savedCol.coerceIn(0, maxOf(maxCol, 0))
+            } else {
+                row = 0; col = 0
+                RustBitmapCache.savedRow = 0; RustBitmapCache.savedCol = 0
+            }
+        }
 
         if (gTitle != null && gItems != null) {
             val nGridSig = gTitle + gItems.joinToString { it.key }
@@ -155,6 +167,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         cache.values.forEach { (id, at) -> Native.tex(at[0], at[1], at[2], id) }
         if (avatarTex != 0) Native.tex(0, 0, 4, avatarTex)
         if (detailsTex != 0) Native.pageTex(17, detailsTex)
+        Native.restoreFocus(row, col)
         load(row, col)
     }
 
@@ -226,6 +239,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         fixed += texture(0, 7, 4, iconGear())
         detailsTex = texture(0, 0, 9, label(detailsText, detW.toInt(), 72, 25f)).also { fixed += it }
         Native.pageTex(17, detailsTex)
+        Native.restoreFocus(row, col)
         load(row, col)
     }
 
@@ -324,8 +338,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         val key = "$url@$w"
         gridImg[key]?.let { return it }
         if (gridLoading.add(key)) scope.launch(Dispatchers.IO) {
-            val q = ImageRequest.Builder(context).data(url).size(w, h).allowHardware(false).build()
-            val src = (SingletonImageLoader.get(context).execute(q) as? SuccessResult)?.image?.toBitmap() ?: return@launch
+            val src = RustBitmapCache.fetch(context, url, w, h) ?: return@launch
             queueEvent { gridLoading.remove(key); gridImg[key] = src; if (gridTitle != null) drawGrid() }
         }
         return null
@@ -341,20 +354,18 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         }
         val m = gridItems.getOrNull(gridSel)
         if (m == null) { Native.page(200, 0); return }
-        val back = gridImage(m.wide ?: m.poster, 660, 500)
+        val back = gridImage(m.wide ?: m.poster, 780, 540)
         val backSig = "${m.key}|${back != null}"
         if (gridLastBack != backSig) {
             gridLastBack = backSig
-            val bgBmp = Bitmap.createBitmap(660, 500, Bitmap.Config.ARGB_8888)
+            val bgBmp = Bitmap.createBitmap(780, 540, Bitmap.Config.ARGB_8888)
             val c = Canvas(bgBmp)
             if (back != null) {
-                val box = RectF(0f, 0f, 660f, 500f)
+                val box = RectF(0f, 0f, 780f, 540f)
                 val s = maxOf(box.width() / back.width, box.height() / back.height)
                 val dw = back.width * s; val dh = back.height * s
                 c.drawBitmap(back, null, RectF(box.centerX() - dw / 2, box.centerY() - dh / 2, box.centerX() + dw / 2, box.centerY() + dh / 2), Paint(Paint.FILTER_BITMAP_FLAG))
-                val fade = Paint()
-                fade.shader = LinearGradient(0f, 0f, 240f, 0f, 0xFF060A18.toInt(), 0, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 240f, 500f, fade)
-                fade.shader = LinearGradient(0f, 280f, 0f, 500f, 0, 0xFF060A18.toInt(), Shader.TileMode.CLAMP); c.drawRect(0f, 280f, 660f, 500f, fade)
+                fadeEdgesAlpha(bgBmp, 0.45f, 0.45f)
             }
             uploadGridSlot(1, bgBmp)
         }
@@ -379,7 +390,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             }
             c.drawText(m.info, x, 208f, paint(25f))
             c.translate(0f, 238f)
-            StaticLayout.Builder.obtain(m.desc, 0, m.desc.length, paint(23f, 0xFFE0E0E6.toInt()), 540)
+            val cleanDesc = m.desc.cleanHtml(); StaticLayout.Builder.obtain(cleanDesc, 0, cleanDesc.length, paint(23f, 0xFFE0E0E6.toInt()), 540)
                 .setMaxLines(6).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(4f, 1f).build().draw(c)
             uploadGridSlot(14, infoBmp)
         }
@@ -425,9 +436,9 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     }
 
     private fun paragraph(c: Canvas, s: String, w: Int, y: Float, size: Float) {
-        if (s.isEmpty()) return
+        val cs = s.cleanHtml(); if (cs.isEmpty()) return
         c.save(); c.translate(0f, y)
-        StaticLayout.Builder.obtain(s, 0, s.length, paint(size, 0xFFE8E8EE.toInt()), w)
+        StaticLayout.Builder.obtain(cs, 0, cs.length, paint(size, 0xFFE8E8EE.toInt()), w)
             .setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(4f, 1f).build().draw(c)
         c.restore()
     }
@@ -492,10 +503,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         if (pinned[key] != null || !pending.add(key)) return
         val snapshot = signature
         scope.launch(Dispatchers.IO) {
-            val src = url?.let {
-                val request = ImageRequest.Builder(context).data(it).size(w, h).allowHardware(false).build()
-                (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
-            }
+            val src = RustBitmapCache.fetch(context, url, w, h)
             val out = make(src)
             queueEvent {
                 pending.remove(key)
@@ -512,10 +520,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         if (cache[key] != null || !pending.add(key)) return
         val snapshot = signature
         scope.launch(Dispatchers.IO) {
-            val src = url?.let {
-                val request = ImageRequest.Builder(context).data(it).size(w, h).allowHardware(false).build()
-                (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
-            }
+            val src = RustBitmapCache.fetch(context, url, w, h)
             val out = make(src)
             queueEvent { pending.remove(key); if (out != null && snapshot === signature) upload(key, i, j, kind, out) }
         }
@@ -606,7 +611,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             focus >= 1_000_000 -> menuSel = focus - 1_000_000
             focus <= -100 -> tab = -100 - focus
             focus < 0 -> return true
-            else -> { tab = -1; row = focus / 1000; col = focus % 1000; val r = row; val c = col; queueEvent { load(r, c) } }
+            else -> { tab = -1; row = focus / 1000; col = focus % 1000; RustBitmapCache.savedRow = row; RustBitmapCache.savedCol = col; val r = row; val c = col; queueEvent { load(r, c) } }
         }
         return true
     }

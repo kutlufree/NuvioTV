@@ -697,6 +697,13 @@ fun MetaDetailsScreen(
             }
     ) {
         when {
+            uiState.isLoading && com.nuvio.tv.ui.rust.Native.available && !playOnLoad -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color(0xFF050711))
+                )
+            }
             uiState.isLoading -> {
                 val loadingTrailerUrl = uiState.trailerUrl?.takeIf {
                     uiState.isTrailerPlaying || uiState.isBackgroundTrailerPlaying

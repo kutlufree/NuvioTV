@@ -189,15 +189,33 @@ fun SettingsScreen(
     partyViewModel: PartyViewModel = hiltViewModel()
 ) {
     var classic by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var rustJumpCategory by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(enabled = com.nuvio.tv.ui.rust.Native.available && classic) {
+        classic = false
+        rustJumpCategory = null
+    }
     if (com.nuvio.tv.ui.rust.Native.available && !classic) {
+        val activeProf = com.nuvio.tv.ui.rust.Native.profileName.ifBlank { "Ana Profil" }
+        val openCat: (SettingsCategory) -> Unit = { cat ->
+            rustJumpCategory = cat.name
+            classic = true
+        }
         com.nuvio.tv.ui.rust.RustSettings(
             listOf(
-                "Eklentiler" to onNavigateToAddons,
-                "Plugin'ler" to onNavigateToPlugins,
-                "Katalog sırası" to onNavigateToCatalogOrder,
-                "Koleksiyonlar" to onNavigateToCollections,
-                "Profiller" to onNavigateToManageProfiles,
-                "Oynatma, görünüm ve diğer ayarlar" to { classic = true }
+                com.nuvio.tv.ui.rust.RustMenuItem("Hesap Ayrıntıları", "QR giriş ve hesap durumu", "HESAP", "account", onClick = onNavigateToAuthQrSignIn),
+                com.nuvio.tv.ui.rust.RustMenuItem("Profil Değiştir", "Geçerli: $activeProf", "HESAP", "profile", onClick = onNavigateToManageProfiles),
+                com.nuvio.tv.ui.rust.RustMenuItem("Eklentiler", "Eklenti ekle, kaldır ve yönet", "EKLENTİLER", "addon", onClick = onNavigateToAddons),
+                com.nuvio.tv.ui.rust.RustMenuItem("Plugin'ler", "Yerel eklentiler ve sağlayıcılar", "EKLENTİLER", "addon", onClick = onNavigateToPlugins),
+                com.nuvio.tv.ui.rust.RustMenuItem("Katalog Sırası", "Ana ekran sıralamasını düzenle", "EKLENTİLER", "chevron", onClick = onNavigateToCatalogOrder),
+                com.nuvio.tv.ui.rust.RustMenuItem("Koleksiyonlar", "Özel koleksiyonları yönet", "EKLENTİLER", "chevron", onClick = onNavigateToCollections),
+                com.nuvio.tv.ui.rust.RustMenuItem("Debrid / Usenet / TMDB", "Debrid hizmeti, Usenet ve bağlantılar", "SERVİSLER", "link") { openCat(SettingsCategory.INTEGRATION) },
+                com.nuvio.tv.ui.rust.RustMenuItem("İzleme Takibi", "Trakt, Simkl ve MDBList senkronizasyonu", "SERVİSLER", "chevron") { openCat(SettingsCategory.TRACKING) },
+                com.nuvio.tv.ui.rust.RustMenuItem("Oynatma Ayarları", "Oynatıcı motoru, ses, altyazı ve önbellek", "OYNATMA & GÖRÜNÜM", "play") { openCat(SettingsCategory.PLAYBACK) },
+                com.nuvio.tv.ui.rust.RustMenuItem("Görünüm ve Düzen", "Tema, renkler ve ana ekran düzeni", "OYNATMA & GÖRÜNÜM", "palette") { openCat(SettingsCategory.APPEARANCE) },
+                com.nuvio.tv.ui.rust.RustMenuItem("Gelişmiş & Tüm Ayarlar", "Tam klasik ayar menüsünü aç", "SİSTEM", "gear") {
+                    rustJumpCategory = null
+                    classic = true
+                }
             )
         )
         return
@@ -240,6 +258,12 @@ fun SettingsScreen(
         mutableStateOf(
             visibleSections.firstOrNull()?.category ?: SettingsCategory.APPEARANCE
         )
+    }
+    LaunchedEffect(rustJumpCategory, visibleSections) {
+        val target = rustJumpCategory?.let { n -> SettingsCategory.entries.firstOrNull { it.name == n } }
+        if (target != null && visibleSections.any { it.category == target }) {
+            selectedCategory = target
+        }
     }
     val railFocusRequesters = remember(visibleSections) {
         visibleSections.associate { it.category to FocusRequester() }

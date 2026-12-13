@@ -38,6 +38,7 @@ private class DetailData(
 private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceView.Renderer {
     private var data: DetailData? = null
     private var sig = ""
+    private var mediaSig = ""
     private var sel = 0
     private var pressed = false
     private var held = false
@@ -62,31 +63,36 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
     fun onReenter() { queueEvent { bgBmp?.let { upload(0, it, false) }; draw() } }
 
     fun submit(next: DetailData) {
-        val nextSig = "${next.id}|${next.backdrop}|${next.logo}|${next.items.joinToString { it.first }}"
+        val nextMediaSig = "${next.id}|${next.backdrop}|${next.logo}"
+        val nextSig = "$nextMediaSig|${next.items.joinToString { it.first }}|${next.desc}|${next.castLine}"
         data = next
         if (nextSig == sig) return
         sig = nextSig
         sel = sel.coerceIn(0, maxOf(next.items.lastIndex, 0))
-        logoBmp = null; bgBmp = null
+        val mediaChanged = nextMediaSig != mediaSig
+        if (mediaChanged) {
+            mediaSig = nextMediaSig
+            logoBmp = null; bgBmp = null
+        }
         queueEvent { draw() }
+        if (!mediaChanged) return
 
         next.logo?.let { url ->
             scope.launch(Dispatchers.IO) {
-                val q = ImageRequest.Builder(context).data(url).size(520, 180).allowHardware(false).build()
-                val art = (SingletonImageLoader.get(context).execute(q) as? SuccessResult)?.image?.toBitmap() ?: return@launch
-                queueEvent { if (nextSig == sig) { logoBmp = art; draw() } }
+                val art = RustBitmapCache.fetch(context, url, 520, 180) ?: return@launch
+                queueEvent { if (nextMediaSig == mediaSig) { logoBmp = art; draw() } }
             }
         }
         next.backdrop?.let { url ->
             scope.launch(Dispatchers.IO) {
-                val q = ImageRequest.Builder(context).data(url).size(1280, 800).allowHardware(false).build()
-                val src = (SingletonImageLoader.get(context).execute(q) as? SuccessResult)?.image?.toBitmap() ?: return@launch
-                val out = Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888)
+                val src = RustBitmapCache.fetch(context, url, 1600, 1080) ?: return@launch
+                val out = Bitmap.createBitmap(1600, 1080, Bitmap.Config.ARGB_8888)
                 val c = Canvas(out)
-                val s = maxOf(1200f / src.width, 900f / src.height)
+                val s = maxOf(1600f / src.width, 1080f / src.height)
                 val dw = src.width * s; val dh = src.height * s
-                c.drawBitmap(src, null, RectF((1200 - dw) / 2, (900 - dh) / 2, (1200 + dw) / 2, (900 + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
-                queueEvent { if (nextSig == sig) { bgBmp = out; upload(0, out, false) } }
+                c.drawBitmap(src, null, RectF((1600 - dw) / 2, (1080 - dh) / 2, (1600 + dw) / 2, (1080 + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+                fadeEdgesAlpha(out, 0.38f, 0.0f)
+                queueEvent { if (nextMediaSig == mediaSig) { bgBmp = out; upload(0, out, false) } }
             }
         }
     }
@@ -128,7 +134,7 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
             val s = minOf(480f / art.width, 165f / art.height)
             c.drawBitmap(art, null, RectF(0f, 170f - art.height * s, art.width * s, 170f), Paint(Paint.FILTER_BITMAP_FLAG))
         } else {
-            c.drawText(TextUtils.ellipsize(d.title, paint(52f, bold = true), 840f, TextUtils.TruncateAt.END).toString(), 0f, 150f, paint(52f, bold = true))
+            c.drawText(TextUtils.ellipsize(d.title.cleanHtml(), paint(52f, bold = true), 840f, TextUtils.TruncateAt.END).toString(), 0f, 150f, paint(52f, bold = true))
         }
 
         var x = 0f; val my = 218f
@@ -150,12 +156,12 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
 
         if (d.desc.isNotBlank()) {
             c.save(); c.translate(0f, 248f)
-            StaticLayout.Builder.obtain(d.desc, 0, d.desc.length, paint(24f, 0xFFE4E8F5.toInt()), 830)
+            val cd = d.desc.cleanHtml(); StaticLayout.Builder.obtain(cd, 0, cd.length, paint(24f, 0xFFE4E8F5.toInt()), 830)
                 .setMaxLines(4).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(5f, 1f).build().draw(c)
             c.restore()
         }
         if (d.castLine.isNotBlank()) {
-            c.drawText(TextUtils.ellipsize(d.castLine, paint(23f, 0xFFAEB8D6.toInt()), 830f, TextUtils.TruncateAt.END).toString(), 0f, 434f, paint(23f, 0xFFAEB8D6.toInt()))
+            c.drawText(TextUtils.ellipsize(d.castLine.cleanHtml(), paint(23f, 0xFFAEB8D6.toInt()), 830f, TextUtils.TruncateAt.END).toString(), 0f, 434f, paint(23f, 0xFFAEB8D6.toInt()))
         }
         upload(1, info)
 

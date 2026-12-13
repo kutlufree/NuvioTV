@@ -450,7 +450,13 @@ fun StreamScreen(
             }
         )
 
-        if (!uiState.autoPlayDecided) {
+        if (!uiState.autoPlayDecided && com.nuvio.tv.ui.rust.Native.available) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color(0xFF050711))
+            )
+        } else if (!uiState.autoPlayDecided) {
             LoadingOverlay(
                 visible = true,
                 backdropUrl = uiState.backdrop ?: uiState.poster,

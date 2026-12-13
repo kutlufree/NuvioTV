@@ -80,7 +80,7 @@ gl_FragColor=vec4(bg+dither,1.0);return;\
 }\
 float R=clamp(rad,0.0,min(r.z,r.w)*0.5);\
 vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+R;\
-float e=length(max(d,0.0))-R;\
+float e=length(max(d,0.0))+min(max(d.x,d.y),0.0)-R;\
 float a=1.0-smoothstep(-1.0,1.0,e);\
 if(a<=0.001)discard;\
 if(m>1.5&&m<3.5){\
@@ -279,6 +279,50 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
 
     if s.page {
         ease(&mut s.py, s.ps as f32, dt);
+        if s.pn >= 700 {
+            if s.pt[0] != 0 {
+                quadc(s, &loc, 0.0, 0.0, s.w, s.h, s.pt[0], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0);
+                quadc(s, &loc, 0.0, 0.0, s.w, s.h, 0, 5.0, 0.02, 0.028, 0.068, 0.94, 0.0);
+            }
+            if s.pt[1] != 0 { quadc(s, &loc, 96.0 * k, 56.0 * k, 680.0 * k, 170.0 * k, s.pt[1], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
+            let cnt = (s.pn - 700).min(6);
+            for i in 0..cnt {
+                let y = (250.0 + i as f32 * 130.0) * k;
+                let on = i == s.ps;
+                let (cr, cg, cb, ca) = if on { (0.14, 0.19, 0.38, 0.92) } else { (0.075, 0.105, 0.23, 0.72) };
+                quadc(s, &loc, 96.0 * k, y, 520.0 * k, 114.0 * k, 0, 0.0, cr, cg, cb, ca, 22.0 * k);
+                if s.pt[2 + i] != 0 { quadc(s, &loc, 96.0 * k, y, 520.0 * k, 114.0 * k, s.pt[2 + i], 1.0, 1.0, 1.0, 1.0, 1.0, 22.0 * k); }
+                quadc(s, &loc, 96.0 * k, y, 520.0 * k, 114.0 * k, 0, 3.0, 1.0, 1.0, 1.0, 0.15, 22.0 * k);
+                if on { quadc(s, &loc, 96.0 * k, y, 520.0 * k, 114.0 * k, 0, 2.0, 1.0, 1.0, 1.0, 1.0, 22.0 * k); }
+            }
+            if s.pt[10] != 0 { quadc(s, &loc, 96.0 * k, 1004.0 * k, 820.0 * k, 44.0 * k, s.pt[10], 1.0, 1.0, 1.0, 1.0, 0.8, 0.0); }
+            return;
+        }
+        if s.pn >= 600 {
+            if s.pt[0] != 0 { quadc(s, &loc, 70.0 * k, 240.0 * k, 480.0 * k, 540.0 * k, s.pt[0], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
+            let cnt = (s.pn - 600).min(7);
+            let mut y = 84.0 * k;
+            for i in 0..cnt {
+                if s.pt[12 + i] != 0 {
+                    if i > 0 { y += 14.0 * k; }
+                    quadc(s, &loc, 636.0 * k, y, 640.0 * k, 32.0 * k, s.pt[12 + i], 1.0, 1.0, 1.0, 1.0, 0.9, 0.0);
+                    y += 40.0 * k;
+                }
+                let on = i == s.ps;
+                let (px, pw, ph, pr) = (610.0 * k, 1210.0 * k, 94.0 * k, 47.0 * k);
+                if y + ph > s.h - 24.0 * k { break; }
+                if on {
+                    quadc(s, &loc, px, y, pw, ph, 0, 0.0, 0.95, 0.93, 0.98, 1.0, pr);
+                } else {
+                    quadc(s, &loc, px, y, pw, ph, 0, 0.0, 0.085, 0.12, 0.26, 0.80, pr);
+                    quadc(s, &loc, px, y, pw, ph, 0, 3.0, 1.0, 1.0, 1.0, 0.14, pr);
+                }
+                if s.pt[2 + i] != 0 { quadc(s, &loc, px, y, pw, ph, s.pt[2 + i], 1.0, 1.0, 1.0, 1.0, 1.0, pr); }
+                y += ph + 12.0 * k;
+            }
+            if s.pt[11] != 0 { quadc(s, &loc, 636.0 * k, 1020.0 * k, 1160.0 * k, 40.0 * k, s.pt[11], 1.0, 1.0, 1.0, 1.0, 0.85, 0.0); }
+            return;
+        }
         if s.pn >= 500 {
             if s.pt[0] != 0 { quadc(s, &loc, 0.0, 0.0, s.w, s.h, s.pt[0], 1.0, 1.0, 1.0, 1.0, 0.85, 0.0); }
             quadc(s, &loc, 0.0, 0.0, s.w, s.h, 0, 5.0, 0.02, 0.03, 0.09, 0.92, 0.0);
@@ -313,14 +357,9 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                 quadc(s, &loc, px + 140.0 * k, py + 420.0 * k, 820.0 * k, 120.0 * k, s.pt[23], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0);
                 return;
             }
-            let mut y = py + 102.0 * k;
+            let mut y = py + 104.0 * k;
             for i in 0..n_items.min(5) {
-                let card_h = 148.0 * k;
-                if y + card_h > py + ph - 12.0 * k { break; }
-                if s.pt[18 + i] != 0 {
-                    quadc(s, &loc, px + 44.0 * k, y, 500.0 * k, 26.0 * k, s.pt[18 + i], 1.0, 1.0, 1.0, 1.0, 0.85, 0.0);
-                    y += 28.0 * k;
-                }
+                let card_h = 156.0 * k;
                 let card_w = pw - 56.0 * k;
                 let cx = px + 28.0 * k;
                 let focused = s.st_area == 1 && i == s.ps;
@@ -329,13 +368,13 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
                 if s.pt[12 + i] != 0 { quadc(s, &loc, cx, y, card_w, card_h, s.pt[12 + i], 1.0, 1.0, 1.0, 1.0, 1.0, 18.0 * k); }
                 quadc(s, &loc, cx, y, card_w, card_h, 0, 3.0, 1.0, 1.0, 1.0, 0.12, 18.0 * k);
                 if focused { quadc(s, &loc, cx, y, card_w, card_h, 0, 2.0, 1.0, 1.0, 1.0, 1.0, 18.0 * k); }
-                y += card_h + 12.0 * k;
+                y += card_h + 14.0 * k;
             }
             return;
         }
         if s.pn >= 400 {
-            if s.pt[0] != 0 { quadc(s, &loc, 420.0 * k, 0.0, s.w - 420.0 * k, s.h, s.pt[0], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
-            quadc(s, &loc, 0.0, 0.0, s.w, s.h, 0, 5.0, 0.02, 0.028, 0.068, 1.0, 0.0);
+            if s.pt[0] != 0 { quadc(s, &loc, 320.0 * k, 0.0, s.w - 320.0 * k, s.h, s.pt[0], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
+            quadc(s, &loc, 0.0, 0.0, s.w, s.h, 0, 5.0, 0.02, 0.028, 0.068, 0.86, 0.0);
             if s.pt[1] != 0 { quadc(s, &loc, 100.0 * k, 64.0 * k, 860.0 * k, 460.0 * k, s.pt[1], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
             let cnt = (s.pn - 400).min(8);
             let (y0, step) = (548.0 * k, 68.0 * k);
@@ -364,7 +403,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
         }
         if s.pn >= 200 {
             if s.pt[0] != 0 { quadc(s, &loc, 90.0 * k, 38.0 * k, 700.0 * k, 70.0 * k, s.pt[0], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
-            if s.pt[1] != 0 { quadc(s, &loc, 1260.0 * k, 0.0, 660.0 * k, 500.0 * k, s.pt[1], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
+            if s.pt[1] != 0 { quadc(s, &loc, 1140.0 * k, 0.0, 780.0 * k, 540.0 * k, s.pt[1], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
             if s.pt[14] != 0 { quadc(s, &loc, 1320.0 * k, 450.0 * k, 560.0 * k, 460.0 * k, s.pt[14], 1.0, 1.0, 1.0, 1.0, 1.0, 0.0); }
             for i in 0..(s.pn - 200).min(12) {
                 let x = (90.0 + (i % 4) as f32 * 290.0) * k;
@@ -567,4 +606,19 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_page(count: i32, sel: i32) {
 });
 jni!(Java_com_nuvio_tv_ui_rust_Native_pageTex(slot: i32, id: i32) {
     let mut s = S.lock().unwrap(); if let Some(t) = s.pt.get_mut(slot as usize) { *t = id as u32; }
+});
+
+jni!(Java_com_nuvio_tv_ui_rust_Native_restoreFocus(row: i32, col: i32) {
+    let mut s = S.lock().unwrap();
+    if s.rows.is_empty() { return; }
+    let r = (row.max(0) as usize).min(s.rows.len() - 1);
+    s.row = r;
+    if let Some(rw) = s.rows.get_mut(r) {
+        if !rw.cards.is_empty() {
+            let c = (col.max(0) as usize).min(rw.cards.len() - 1);
+            rw.col = c;
+            rw.pos = c as f32;
+            rw.vel = 0.0;
+        }
+    }
 });

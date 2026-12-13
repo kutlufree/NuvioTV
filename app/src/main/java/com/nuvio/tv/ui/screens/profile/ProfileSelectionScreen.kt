@@ -371,6 +371,64 @@ fun ProfileSelectionScreen(
             onProfileThemeFocused?.invoke(theme)
         }
 
+        val rustNoModal = com.nuvio.tv.ui.rust.Native.available &&
+            pinOverlayState == null &&
+            !showCreateProfile &&
+            profileToEdit == null &&
+            longPressedProfile == null &&
+            profileToDelete == null &&
+            settingsCopyTarget == null
+
+        if (rustNoModal) {
+            val addLabel = stringResource(R.string.profile_add_new)
+            val primaryBadge = stringResource(R.string.profile_selection_primary_badge)
+            val avatarUrlsMap = remember(profiles, avatarImageUrlsById) {
+                profiles.associate { prof ->
+                    prof.id to (prof.avatarUrl?.takeIf { it.isNotBlank() } ?: prof.avatarId?.let(avatarImageUrlsById::get))
+                }
+            }
+            val backdropUrlsMap = remember(profiles, profileBackgroundsById, memberAccess) {
+                profiles.associate { prof ->
+                    val sel = resolveProfileBackgroundSelection(profile = prof, entitlements = memberAccess.entitlements)
+                    val url = when (sel) {
+                        is ProfileBackgroundSelection.Catalog -> profileBackgroundsById[sel.id]?.imageFile?.toURI()?.toString()
+                        is ProfileBackgroundSelection.Custom -> sel.url
+                        null -> null
+                    }
+                    prof.id to url
+                }
+            }
+            com.nuvio.tv.ui.rust.RustProfiles(
+                title = screenTitle,
+                hint = profileActionMessage ?: screenHint,
+                profiles = profiles,
+                activeProfileId = activeProfileId,
+                canAddProfile = viewModel.canAddProfile,
+                addLabel = addLabel,
+                primaryBadge = primaryBadge,
+                profilePinEnabled = profilePinEnabled,
+                avatarUrls = avatarUrlsMap,
+                backdropUrls = backdropUrlsMap,
+                onSelect = { profile ->
+                    if (isManagementMode) {
+                        suppressOptionsDialogFirstKeyUp = false
+                        longPressedProfile = profile
+                    } else if (profilePinEnabled[profile.id] == true) {
+                        pinOverlayError = null
+                        pinOverlayState = ProfilePinOverlayState.Unlock(profile)
+                    } else {
+                        selectProfile(profile.id)
+                    }
+                },
+                onLongPress = { profile ->
+                    suppressOptionsDialogFirstKeyUp = true
+                    longPressedProfile = profile
+                },
+                onAdd = { showCreateProfile = true }
+            )
+            return@Box
+        }
+
         ProfileSelectionBackground(
             focusedAvatarColor = overlayProfileColor ?: focusedAvatarColor,
             profileBackground = profileBackground

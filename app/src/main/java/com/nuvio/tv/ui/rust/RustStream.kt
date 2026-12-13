@@ -160,8 +160,7 @@ private class StreamView(context: Context) : GLSurfaceView(context), GLSurfaceVi
         imgCache[k]?.let { done(it); return }
         if (!loading.add(k)) return
         scope.launch(Dispatchers.IO) {
-            val q = ImageRequest.Builder(context).data(url).size(w, h).allowHardware(false).build()
-            val src = (SingletonImageLoader.get(context).execute(q) as? SuccessResult)?.image?.toBitmap() ?: return@launch
+            val src = RustBitmapCache.fetch(context, url, w, h) ?: return@launch
             queueEvent { loading.remove(k); imgCache[k] = src; done(src) }
         }
     }
@@ -171,8 +170,7 @@ private class StreamView(context: Context) : GLSurfaceView(context), GLSurfaceVi
         val k = "$url@$w"
         imgCache[k]?.let { return it }
         if (loading.add(k)) scope.launch(Dispatchers.IO) {
-            val q = ImageRequest.Builder(context).data(url).size(w, h).allowHardware(false).build()
-            val src = (SingletonImageLoader.get(context).execute(q) as? SuccessResult)?.image?.toBitmap() ?: return@launch
+            val src = RustBitmapCache.fetch(context, url, w, h) ?: return@launch
             queueEvent { loading.remove(k); imgCache[k] = src; shownCards.fill(null); draw() }
         }
         return null
@@ -314,43 +312,37 @@ private class StreamView(context: Context) : GLSurfaceView(context), GLSurfaceVi
             return
         }
 
-        val first = (sel - 2).coerceIn(0, maxOf(entries.size - 4, 0))
+        val first = (sel - 2).coerceIn(0, maxOf(entries.size - 5, 0))
         val visible = entries.drop(first).take(5)
         val unknown = context.getString(R.string.stream_unknown)
         visible.forEachIndexed { i, entry ->
-            val hSig = entry.header.orEmpty()
-            if (shownHeaders[i] != hSig) {
-                shownHeaders[i] = hSig
-                if (hSig.isNotEmpty()) {
-                    val hb = Bitmap.createBitmap(500, 26, Bitmap.Config.ARGB_8888)
-                    Canvas(hb).drawText(hSig, 0f, 20f, paint(19f, 0xFF9FB0D8.toInt(), true))
-                    upload(18 + i, hb)
-                } else Native.pageTex(18 + i, 0)
-            }
-
             val st = entry.stream
             val aLogo = if (badgeSettings.showAddonLogo) smallIcon(st.addonLogo, 56, 56) else null
-            val cSig = "${st.stableKey(first + i)}|${st.badges.size}|${aLogo != null}|${entry.partyLabel}"
+            val cSig = "${st.stableKey(first + i)}|${st.badges.size}|${aLogo != null}|${entry.partyLabel}|${entry.header}"
             if (shownCards[i] == cSig) return@forEachIndexed
             shownCards[i] = cSig
 
-            val card = Bitmap.createBitmap(1044, 148, Bitmap.Config.ARGB_8888)
+            val card = Bitmap.createBitmap(1044, 156, Bitmap.Config.ARGB_8888)
             val cc = Canvas(card)
             val rightReserved = if (badgeSettings.showAddonLogo) 168f else 28f
             val maxW = 1044f - rightReserved
-            var y = 16f
+            var y = 14f
+            entry.header?.takeIf { it.isNotBlank() }?.let { hdr ->
+                cc.drawText(TextUtils.ellipsize(hdr, paint(17f, 0xFF9FB0D8.toInt(), true), maxW - 30f, TextUtils.TruncateAt.END).toString(), 24f, y + 15f, paint(17f, 0xFF9FB0D8.toInt(), true))
+                y += 22f
+            }
             val hasBadges = st.badges.isNotEmpty() || (badgeSettings.showFileSizeBadges && st.behaviorHints?.videoSize != null)
             if (hasBadges && badgeSettings.badgePlacement == StreamBadgePlacement.TOP) {
                 drawBadges(cc, st, 24f, y, maxW)
-                y += 36f
+                y += 33f
             }
-            val titleTxt = st.getDisplayNameOrNull() ?: unknown
-            cc.drawText(TextUtils.ellipsize(titleTxt, paint(24f, bold = true), maxW - 30f, TextUtils.TruncateAt.END).toString(), 24f, y + 24f, paint(24f, bold = true))
-            y += 34f
-            val desc = st.getDisplayDescription().orEmpty().replace('\n', ' ')
+            val titleTxt = (st.getDisplayNameOrNull() ?: unknown).cleanHtml()
+            cc.drawText(TextUtils.ellipsize(titleTxt, paint(24f, bold = true), maxW - 30f, TextUtils.TruncateAt.END).toString(), 24f, y + 23f, paint(24f, bold = true))
+            y += 31f
+            val desc = st.getDisplayDescription().orEmpty().replace('\n', ' ').cleanHtml()
             if (desc.isNotBlank() && desc != titleTxt) {
                 cc.drawText(TextUtils.ellipsize(desc, paint(19f, 0xFFBAC5E2.toInt()), maxW - 30f, TextUtils.TruncateAt.END).toString(), 24f, y + 18f, paint(19f, 0xFFBAC5E2.toInt()))
-                y += 28f
+                y += 27f
             }
             if (hasBadges && badgeSettings.badgePlacement == StreamBadgePlacement.BOTTOM) {
                 drawBadges(cc, st, 24f, y + 4f, maxW)

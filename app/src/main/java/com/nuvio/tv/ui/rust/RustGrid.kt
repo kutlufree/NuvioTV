@@ -73,8 +73,7 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
         val key = "$url@$w"
         images[key]?.let { return it }
         if (loading.add(key)) scope.launch(Dispatchers.IO) {
-            val q = ImageRequest.Builder(context).data(url).size(w, h).allowHardware(false).build()
-            val src = (SingletonImageLoader.get(context).execute(q) as? SuccessResult)?.image?.toBitmap() ?: return@launch
+            val src = RustBitmapCache.fetch(context, url, w, h) ?: return@launch
             queueEvent { loading.remove(key); images[key] = src; draw() }
         }
         return null
@@ -101,17 +100,15 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
             Canvas(hdr).drawText("‹   $title", 0f, 52f, paint(44f, bold = true))
             upload(0, hdr)
         }
-        val back = image(m.wide ?: m.poster, 660, 500)
+        val back = image(m.wide ?: m.poster, 780, 540)
         val backSig = "${m.key}|${back != null}"
         if (lastBackUrl != backSig) {
             lastBackUrl = backSig
-            val bgBmp = Bitmap.createBitmap(660, 500, Bitmap.Config.ARGB_8888)
+            val bgBmp = Bitmap.createBitmap(780, 540, Bitmap.Config.ARGB_8888)
             val c = Canvas(bgBmp)
             if (back != null) {
-                cover(c, back, RectF(0f, 0f, 660f, 500f))
-                val fade = Paint()
-                fade.shader = LinearGradient(0f, 0f, 240f, 0f, 0xFF060A18.toInt(), 0, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, 240f, 500f, fade)
-                fade.shader = LinearGradient(0f, 280f, 0f, 500f, 0, 0xFF060A18.toInt(), Shader.TileMode.CLAMP); c.drawRect(0f, 280f, 660f, 500f, fade)
+                cover(c, back, RectF(0f, 0f, 780f, 540f))
+                fadeEdgesAlpha(bgBmp, 0.45f, 0.45f)
             }
             upload(1, bgBmp)
         }
@@ -135,7 +132,7 @@ private class GridView(context: Context) : GLSurfaceView(context), GLSurfaceView
             }
             c.drawText(m.info, x, 208f, paint(25f))
             c.translate(0f, 238f)
-            StaticLayout.Builder.obtain(m.desc, 0, m.desc.length, paint(23f, 0xFFE0E0E6.toInt()), 540)
+            val cleanDesc = m.desc.cleanHtml(); StaticLayout.Builder.obtain(cleanDesc, 0, cleanDesc.length, paint(23f, 0xFFE0E0E6.toInt()), 540)
                 .setMaxLines(6).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(4f, 1f).build().draw(c)
             upload(14, infoBmp)
         }

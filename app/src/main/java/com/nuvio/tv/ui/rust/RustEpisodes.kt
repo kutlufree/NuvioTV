@@ -101,8 +101,7 @@ private class EpisodesView(context: Context) : GLSurfaceView(context), GLSurface
         val key = "$url@$w"
         images[key]?.let { return it }
         if (loading.add(key)) scope.launch(Dispatchers.IO) {
-            val q = ImageRequest.Builder(context).data(url).size(w * 2, h * 2).allowHardware(false).build()
-            val src = (SingletonImageLoader.get(context).execute(q) as? SuccessResult)?.image?.toBitmap() ?: return@launch
+            val src = RustBitmapCache.fetch(context, url, w * 2, h * 2) ?: return@launch
             val scale = maxOf(w / src.width.toFloat(), h / src.height.toFloat())
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val dw = src.width * scale; val dh = src.height * scale
@@ -124,7 +123,7 @@ private class EpisodesView(context: Context) : GLSurfaceView(context), GLSurface
             lastHeadSig = headSig
             val left = Bitmap.createBitmap(540, 180, Bitmap.Config.ARGB_8888)
             val c = Canvas(left)
-            c.drawText(TextUtils.ellipsize(name, paint(52f, bold = true), 520f, TextUtils.TruncateAt.END).toString(), 0f, 64f, paint(52f, bold = true))
+            c.drawText(TextUtils.ellipsize(name.cleanHtml(), paint(52f, bold = true), 520f, TextUtils.TruncateAt.END).toString(), 0f, 64f, paint(52f, bold = true))
             c.drawText(TextUtils.ellipsize(meta, paint(28f, 0xFFB8C2E0.toInt()), 520f, TextUtils.TruncateAt.END).toString(), 0f, 124f, paint(28f, 0xFFB8C2E0.toInt()))
             upload(1, left)
 
@@ -178,7 +177,7 @@ private class EpisodesView(context: Context) : GLSurfaceView(context), GLSurface
 
             val text = Bitmap.createBitmap(700, 188, Bitmap.Config.ARGB_8888)
             val x = Canvas(text)
-            val epTitle = "${v.episode ?: 0}. ${v.title}"
+            val epTitle = "${v.episode ?: 0}. ${v.title.cleanHtml()}"
             x.drawText(TextUtils.ellipsize(epTitle, paint(32f, bold = true), 680f, TextUtils.TruncateAt.END).toString(), 0f, 42f, paint(32f, bold = true))
             x.drawText(v.released.orEmpty().take(10), 0f, 84f, paint(24f, 0xFF9FB0D8.toInt()))
             upload(6 + i, text)

@@ -197,6 +197,7 @@ fun AddonManagerScreen(
                 viewModel.installAddon()
             },
             onRemove = { viewModel.removeAddon(it) },
+            onToggle = { url, en -> viewModel.setAddonEnabled(url, en) },
             onClassic = { classic = true }
         )
         return
