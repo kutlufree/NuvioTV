@@ -7,7 +7,7 @@ import android.opengl.*
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.KeyEvent
-import android.view.PixelFormat
+import android.graphics.PixelFormat
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize

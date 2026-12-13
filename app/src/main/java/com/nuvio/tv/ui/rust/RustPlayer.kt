@@ -162,13 +162,14 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
     private fun isInteractive(s: PlayerHudSnapshot): Boolean {
         val ui = s.ui
         if (s.postPlayRecVisible) return false
-        return ui.error != null || s.shouldConfirmEnd || ui.showLoadingOverlay && ui.loadingIssueReportVisible ||
+        return ui.error != null || s.shouldConfirmEnd || (ui.showLoadingOverlay && ui.loadingIssueReportVisible) ||
             ui.showPauseOverlay || ui.showStreamInfoOverlay ||
             ui.showChaptersPanel || ui.showSourcesPanel || ui.showEpisodesPanel ||
             ui.showPartyPanel || ui.showAudioOverlay || ui.showSubtitleOverlay || ui.subtitleSyncPanel != null ||
             ui.showSubtitleStylePanel || ui.showSubtitleDelayOverlay || ui.showSubtitleTimingDialog ||
             ui.showSpeedDialog || ui.showDiscTitlesDialog || showEngineConfirm ||
             s.controlsVisible || s.postPlayMode != null ||
+            (ui.activeSkipInterval != null && !ui.skipIntervalDismissed)
     }
 
     private fun hasAnyVisual(s: PlayerHudSnapshot): Boolean {
@@ -179,6 +180,9 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
             ui.showStreamSourceIndicator || ui.showPlayerEngineSwitchInfo ||
             ui.showParentalGuide || ui.showDisplayModeInfo ||
             (ui.playerStatsHudEnabled && ui.playerStatsHudButtonAvailable) ||
+            (ui.isTorrentStream && ui.showTorrentStats && !ui.hideTorrentStats) ||
+            (ui.osdClockEnabled && s.controlsVisible) ||
+            !s.partyStatusText.isNullOrBlank()
     }
 
     fun submit(next: PlayerHudSnapshot) {
@@ -211,6 +215,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
 
         val showAny = hasAnyVisual(next)
         val wantInteractive = isInteractive(next)
+        if (!showAny) {
             if (visibility != View.GONE) visibility = View.GONE
             if (wasInteractive) {
                 wasInteractive = false
@@ -220,9 +225,11 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
             return
         }
         if (visibility != View.VISIBLE) visibility = View.VISIBLE
+        if (wantInteractive) {
             wasInteractive = true
             isFocusable = true; isFocusableInTouchMode = true
             post { requestFocus() }
+        } else if (wasInteractive) {
             wasInteractive = false
             isFocusable = false; isFocusableInTouchMode = false
             clearFocus()
@@ -268,6 +275,8 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
         val hasSub = ui.subtitleTracks.isNotEmpty() || ui.addonSubtitles.isNotEmpty()
         val hasAudio = ui.audioTracks.isNotEmpty()
         val canPause = ui.isPlaying || ui.isExoBufferingWithPlayIntent
+        val showNext = ui.nextEpisode?.hasAired == true &&
+            (ui.postPlayMode as? PostPlayMode.AutoPlay)?.let { !it.searching && it.countdownSec == null } != false
         return buildList {
             add(CtrlBtn("play", context.getString(if (canPause) R.string.cd_pause else R.string.cd_play), if (canPause) "pause" else "play", false, { onEvent(PlayerEvent.OnPlayPause) }))
             if (showNext) add(CtrlBtn("next", context.getString(R.string.next_episode_label), "next", false, { onEvent(PlayerEvent.OnPlayNextEpisode) }))
@@ -381,6 +390,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                 }
                 val rows = ui.sourceFilteredStreams.mapIndexed { idx, st ->
                     val sz = st.behaviorHints?.videoSize?.takeIf { it > 0L }?.let { Formatter.formatShortFileSize(context, it) }.orEmpty()
+                    val cur = st.url == ui.currentStreamUrl || (!s.currentFilename.isNullOrBlank() && st.behaviorHints?.filename == s.currentFilename)
                     DrawerRow(
                         title = st.getDisplayNameOrNull() ?: context.getString(R.string.stream_unknown),
                         sub = st.getDisplayDescription().orEmpty().replace('\n', ' '),
@@ -478,6 +488,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                             title = "Persist Amplification",
                             right = if (ui.persistAudioAmplification) "ON" else "OFF",
                             selected = ui.persistAudioAmplification,
+                            onClick = { onEvent(PlayerEvent.OnSetPersistAudioAmplification(!ui.persistAudioAmplification)) }
                         ))
                     }
                     if (ui.isCenterMixAvailable) {
@@ -591,7 +602,8 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                     add(ModalRow("Capture Current Time (${formatTime(s.timeline.currentPosition)})", delayStr, selected = true, onClick = { onEvent(PlayerEvent.OnCaptureSubtitleAutoSyncTime) }))
                     if (ui.subtitleAutoSyncLoading) {
                         add(ModalRow(context.getString(R.string.stream_finding_source), onClick = {}))
-                        add(ModalRow(ui.subtitleAutoSyncError, onClick = { onEvent(PlayerEvent.OnReloadSubtitleAutoSyncCues) }))
+                    } else if (!ui.subtitleAutoSyncError.isNullOrBlank()) {
+                        add(ModalRow(ui.subtitleAutoSyncError!!, onClick = { onEvent(PlayerEvent.OnReloadSubtitleAutoSyncCues) }))
                     } else {
                         window.forEach { cue ->
                             add(ModalRow(cue.text.replace('\n', ' '), formatTime(cue.startTimeMs), onClick = { onEvent(PlayerEvent.OnApplySubtitleAutoSyncCue(cue.startTimeMs)) }))
@@ -607,8 +619,10 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                 val restricted = ui.isAssSubtitleStyleActive && !(canAss && st.customizeAss)
                 val rows = buildList {
                     if (canAss) {
+                        add(ModalRow("Customize ASS", if (st.customizeAss) "ON" else "OFF", selected = st.customizeAss, onClick = { onEvent(PlayerEvent.OnSetSubtitleCustomizeAss(!st.customizeAss)) }))
                     }
                     add(ModalRow(context.getString(R.string.subtitle_style_font_size), "${st.size}%", onClick = { onEvent(PlayerEvent.OnSetSubtitleSize(st.size + 10)) }, onLeft = { onEvent(PlayerEvent.OnSetSubtitleSize(st.size - 10)) }, onRight = { onEvent(PlayerEvent.OnSetSubtitleSize(st.size + 10)) }))
+                    if (!restricted) {
                         val tcIdx = SubtitleTextColorPresets.indexOfFirst { (it.toArgb() and 0xFFFFFF) == (st.textColor and 0xFFFFFF) }.coerceAtLeast(0)
                         val curAlpha = ((st.textColor ushr 24) / 2.55f).toInt().coerceIn(0, 100)
                         add(ModalRow(context.getString(if (ui.isEditingHdrSubtitleStyle) R.string.subtitle_style_text_color_hdr else R.string.subtitle_style_text_color), "$curAlpha%", colorChip = st.textColor, onClick = {
@@ -624,6 +638,10 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                         if (ui.isEditingHdrSubtitleStyle) {
                             add(ModalRow(context.getString(R.string.subtitle_style_brightness_hdr), "${st.hdrBrightness}%", onClick = { onEvent(PlayerEvent.OnSetSubtitleHdrBrightness(st.hdrBrightness + 10)) }, onLeft = { onEvent(PlayerEvent.OnSetSubtitleHdrBrightness(st.hdrBrightness - 10)) }, onRight = { onEvent(PlayerEvent.OnSetSubtitleHdrBrightness(st.hdrBrightness + 10)) }))
                         }
+                        add(ModalRow("Outline Color", "", colorChip = st.outlineColor, onClick = {
+                            val oi = SubtitleOutlineColorPresets.indexOfFirst { it.toArgb() == st.outlineColor }.coerceAtLeast(0)
+                            onEvent(PlayerEvent.OnSetSubtitleOutlineColor(SubtitleOutlineColorPresets[(oi + 1) % SubtitleOutlineColorPresets.size].toArgb()))
+                        }, onLeft = {
                             val oi = SubtitleOutlineColorPresets.indexOfFirst { it.toArgb() == st.outlineColor }.coerceAtLeast(0)
                             onEvent(PlayerEvent.OnSetSubtitleOutlineColor(SubtitleOutlineColorPresets[(oi + SubtitleOutlineColorPresets.size - 1) % SubtitleOutlineColorPresets.size].toArgb()))
                         }, onRight = {
@@ -754,11 +772,13 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                     val c = Canvas(b)
                     var y = 120f
                     fun sec(lbl: String, pairs: List<Pair<String, String?>>) {
+                        val valid = pairs.mapNotNull { (k, v) -> v?.takeIf { it.isNotBlank() }?.let { k to it } }
                         if (valid.isEmpty()) return
                         c.drawText(lbl.uppercase(), 40f, y, paint(20f, 0xFF8FA4D4.toInt(), true)); y += 36f
                         var x = 40f
                         valid.forEach { (k, v) ->
                             val vp = paint(24f, Color.WHITE, true); val kp = paint(18f, 0xFF9FB0D8.toInt())
+                            val w = maxOf(kp.measureText(k), vp.measureText(v)) + 56f
                             if (x + w > 1700f) { x = 40f; y += 68f }
                             c.drawText(k, x, y, kp)
                             c.drawText(TextUtils.ellipsize(v, vp, 700f, TextUtils.TruncateAt.END).toString(), x, y + 28f, vp)
@@ -814,6 +834,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                 val selMember = selectedCast
                 val logo = fetchBmp(ui.logo, 420, 120)
                 val photo = selMember?.photo?.let { fetchBmp(it, 240, 360) }
+                val clockStr = if (!s.timeline.isLive) DateFormat.getTimeFormat(context).format(Date()) else ""
                 val pSig = "pause|${ui.title}|${ui.currentEpisodeTitle}|${selMember?.name}|${photo != null}|${logo != null}|$pauseCastIdx|$clockStr"
                 if (pSig != lastFullSig) {
                     lastFullSig = pSig
@@ -889,6 +910,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                 lastHudLeftSig = lSig
                 val b = Bitmap.createBitmap(660, 520, Bitmap.Config.ARGB_8888)
                 val c = Canvas(b)
+                if (showDebugHud && s.debugLine != null) {
                     val lines = s.debugLine.split('\n')
                     val boxH = 26f + lines.size * 28f
                     c.drawRoundRect(RectF(0f, 0f, 520f, boxH), 14f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC060A18.toInt() })
@@ -902,6 +924,8 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                 upload(2, b)
             }
         }
+        val showClock = s.controlsVisible && ui.osdClockEnabled && !ui.showPauseOverlay
+        val showTorrent = ui.isTorrentStream && ui.showTorrentStats && !ui.hideTorrentStats
         val showDisp = ui.showDisplayModeInfo && ui.displayModeInfo != null
         if (showClock || showTorrent || showDisp) {
             flags = flags or 128
@@ -909,7 +933,12 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
             val fmt = DateFormat.getTimeFormat(context)
             val spd = ui.playbackSpeed.takeIf { it > 0f } ?: 1f
             val rem = ceil(((s.timeline.duration - s.timeline.currentPosition).coerceAtLeast(0L)) / spd.toDouble()).toLong()
+            val clk = if (showClock) {
+                val end = if (s.timeline.duration > 0L && !s.timeline.isLive) context.getString(R.string.player_ends_at, fmt.format(Date(now + rem))) else ""
+                "${fmt.format(Date(now))}|$end"
+            } else ""
             val tor = if (showTorrent) "P2P ↓${Formatter.formatShortFileSize(context, ui.torrentDownloadSpeed)}/s ↑${Formatter.formatShortFileSize(context, ui.torrentUploadSpeed)}/s|${context.getString(R.string.player_torrent_stats, ui.torrentPeers, ui.torrentSeeds, (ui.torrentTotalProgress * 100).toInt())}" else ""
+            val dm = ui.displayModeInfo?.let { "${it.width}x${it.height} @ ${"%.2f".format(it.refreshRate)}Hz" }.orEmpty()
             val rSig = "$clk|$tor|$dm"
             if (rSig != lastHudRightSig) {
                 lastHudRightSig = rSig
@@ -938,6 +967,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
         }
 
         // Top-center: SubtitleDelay OR Indicators / Party
+        val showTopCenter = ui.showSubtitleDelayOverlay || ui.showAspectRatioIndicator || ui.showStreamSourceIndicator || !s.partyStatusText.isNullOrBlank()
         if (showTopCenter) {
             flags = flags or 64
             val tSig = "${ui.showSubtitleDelayOverlay}|${ui.subtitleDelayMs}|$delayBtn|${ui.showAspectRatioIndicator}|${ui.aspectRatioIndicatorText}|${ui.showStreamSourceIndicator}|${ui.streamSourceIndicatorText}|${s.partyStatusText}"
@@ -977,6 +1007,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
         }
 
         // Center status: Buffering or Engine Switch
+        val showCenter = ui.showPlayerEngineSwitchInfo || (ui.isBuffering && !loadingVis)
         if (showCenter) {
             flags = flags or 256
             val cSig = "${ui.isBuffering}|${ui.torrentBufferingMessage}|${ui.torrentBufferingProgress}|${ui.showPlayerEngineSwitchInfo}|${ui.playerEngineSwitchInfoText}"
@@ -1012,6 +1043,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                 if (titleSig != lastInfoSig) {
                     lastInfoSig = titleSig
                     val b = Bitmap.createBitmap(1400, 190, Bitmap.Config.ARGB_8888)
+                    if (!hideTitle) {
                         val c = Canvas(b)
                         var y = 44f
                         val name = if (ui.currentSeason != null && ui.currentEpisode != null) (ui.contentName ?: ui.title) else ui.title
@@ -1058,6 +1090,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                             c.drawCircle(cx, cy, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x3360A5FA })
                         }
                         drawCtrlIcon(c, btn.icon, cx, cy, if (focused) Color.BLACK else if (btn.active) 0xFF60A5FA.toInt() else Color.WHITE)
+                        if (btn.id == "rep" && s.reportCodeVisible && !ui.playbackIssueReportId.isNullOrBlank()) {
                             c.drawText(ui.playbackIssueReportId, cx, 16f, paint(15f, Color.WHITE, true).apply { textAlign = Paint.Align.CENTER })
                         }
                         bx += 74f
@@ -1076,6 +1109,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
             }
 
             // Seek bar (pt[5])
+            if (!s.timeline.isLive) {
                 val chIdx = if (ui.showChapterTitle) PlayerChapters.indexAt(ui.chapters, s.timeline.currentPosition) else -1
                 val skSig = "${s.timeline.currentPosition / 500}|${s.timeline.duration}|${s.timeline.bufferedPosition / 1000}|${ctrlArea == 0}|${s.controlsVisible}|$chIdx|${ui.chapters.size}"
                 if (skSig != lastSeekSig) {
@@ -1098,6 +1132,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
                         val cf = ch.startMs.toFloat() / dur
                         if (cf > 0f && cf < 1f) c.drawRect(1776f * cf - 2f, by, 1776f * cf + 2f, by + bh, Paint().apply { color = 0xAA000000.toInt() })
                     }
+                    if (!s.controlsVisible) {
                         val tStr = "${formatTime(s.timeline.currentPosition)} / ${formatTime(s.timeline.duration)}"
                         c.drawText(tStr, 1776f, 88f, paint(23f, 0xE6FFFFFF.toInt(), true).apply { textAlign = Paint.Align.RIGHT })
                     }
@@ -1107,8 +1142,10 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
         }
 
         // Skip Intro button
+        val skipVis = ui.activeSkipInterval != null && !ui.skipIntervalDismissed && !ui.showPauseOverlay && !loadingVis
         if (skipVis && ui.activeSkipInterval != null) {
             flags = flags or 16
+            val focused = s.controlsVisible && ctrlArea == 2
             val lbl = when (ui.activeSkipInterval.type.trim().lowercase()) {
                 "op", "opening", "mixed-op", "intro" -> context.getString(R.string.skip_intro)
                 "ed", "ending", "mixed-ed", "outro", "credits" -> context.getString(if (ui.activeSkipTargetsPostCredits) R.string.skip_to_post_credits else R.string.skip_ending)
@@ -1134,6 +1171,7 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
             val ep = pp.nextEpisode
             val th = fetchBmp(ep.thumbnail, 180, 102)
             val ppSig = "${ep.videoId}|${pp.hashCode()}|$focused|$postPlayBtn|${th != null}"
+            val focused = (s.controlsVisible && ctrlArea == 3) || !s.controlsVisible
             if (ppSig != lastPostSig) {
                 lastPostSig = ppSig
                 val b = Bitmap.createBitmap(620, 136, Bitmap.Config.ARGB_8888)
@@ -1425,8 +1463,10 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
 
         // 5. Controls Bar / Skip Intro / Post Play
         val pp = s.postPlayMode
+        val skipVis = ui.activeSkipInterval != null && !ui.skipIntervalDismissed && !ui.showPauseOverlay && !ui.showLoadingOverlay
         if (isOk) {
             if (event.repeatCount == 0) { pressed = true; held = false }
+            else if (pressed && !held && s.controlsVisible && ctrlArea == 1) {
                 held = true
                 controlButtons(s).getOrNull(ctrlBtnIdx)?.onLong?.invoke()
             }
@@ -1473,7 +1513,9 @@ private class PlayerHudView(context: Context) : GLSurfaceView(context), GLSurfac
             onBack()
             return true
         }
+        val skipVis = s.ui.activeSkipInterval != null && !s.ui.skipIntervalDismissed && !s.ui.showPauseOverlay && !s.ui.showLoadingOverlay
         if ((code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) &&
+            !s.controlsVisible && s.postPlayMode !is PostPlayMode.StillWatching
         ) {
             onEvent(PlayerEvent.OnCommitPreviewSeek)
             return true
@@ -1579,6 +1621,7 @@ internal fun RustPlayerHud(
     var debugLine by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uiState.playerStatsHudEnabled, uiState.playerStatsHudButtonAvailable) {
+        if (!uiState.playerStatsHudEnabled || !uiState.playerStatsHudButtonAvailable) {
             debugLine = null; return@LaunchedEffect
         }
         while (true) {

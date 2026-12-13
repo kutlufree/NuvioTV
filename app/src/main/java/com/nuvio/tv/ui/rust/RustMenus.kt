@@ -344,7 +344,7 @@ fun RustAddons(
     } else {
         listOf(
             RustMenuItem("Adresle eklenti ekle", "Manifest URL yazarak kur", "YÖNETİM", "plus") {
-                askText(context, "Manifest adresi", onInstall)
+                askText(context, "Manifest adresi", onText = onInstall)
             },
             RustMenuItem("Telefondan yönet (QR) & Sırala", "QR kod ile düzenle ve gelişmiş seçenekler", "YÖNETİM", "qr", onClick = onClassic)
         ) + addons.map { a ->

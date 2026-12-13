@@ -287,7 +287,7 @@ fun RustCatalogOrder(viewModel: CatalogOrderViewModel, onBackPress: () -> Unit) 
                 icon = "gear",
                 toggle = uiState.followAddonsOrder
             ) {
-                viewModel.toggleFollowAddonsOrder()
+                viewModel.toggleFollowAddonsOrder(!uiState.followAddonsOrder)
             })
             uiState.items.forEachIndexed { idx, item ->
                 add(RustMenuItem(
@@ -439,7 +439,7 @@ fun RustCollections(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var selected by remember { mutableStateOf<Collection?>(null) }
+    var selected by remember { mutableStateOf<com.nuvio.tv.domain.model.Collection?>(null) }
     BackHandler(enabled = selected != null) { selected = null }
 
     val cur = selected
@@ -578,13 +578,10 @@ fun RustAuthQr(
     }
     val hasBackend = RuntimeAuthKeys.supabaseUrl().isNotBlank() && RuntimeAuthKeys.supabaseAnonKey().isNotBlank()
     val sub = buildString {
-        append("Telefonunuzdan QR kodu okutun veya tarayıcıda açın:
-")
+        appendLine("Telefonunuzdan QR kodu okutun veya tarayıcıda açın:")
         append(uiState.qrLoginVerificationUri ?: uiState.qrLoginUrl ?: "Kod alınıyor…")
-        uiState.qrLoginStatus?.let { append("
-Durum: $it") }
-        uiState.error?.let { append("
-Hata: $it") }
+        uiState.qrLoginStatus?.let { append("\nDurum: $it") }
+        uiState.error?.let { append("\nHata: $it") }
     }
     val actions = listOf(
         "Onayı Kontrol Et" to onPollQr,

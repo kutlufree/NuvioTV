@@ -43,7 +43,7 @@ internal fun RustSettingsRouter(
         page = when {
             page.startsWith("playback_") -> "playback"
             page.startsWith("layout_") -> "layout"
-            "simkl", "trakt", "tracking_sources" -> "tracking"
+            page in setOf("simkl", "trakt", "tracking_sources") -> "tracking"
             else -> initialPage
         }
     }
@@ -552,11 +552,9 @@ internal fun RustSettingsRouter(
                 val url = simkl.verificationUri ?: "https://simkl.com/pin"
                 val qr = remember(url) { runCatching { QrCodeGenerator.generate(url, 420, margin = 1) }.getOrNull() }
                 val sub = buildString {
-                    append("Tarayıcıdan adrese gidip kodu girin:
-$url
-")
-                    simkl.statusMessage?.let { append("$it
-") }
+                    appendLine("Tarayıcıdan adrese gidip kodu girin:")
+                    appendLine(url)
+                    simkl.statusMessage?.let { appendLine(it) }
                     simkl.errorMessage?.let { append("Hata: $it") }
                 }
                 RustQrCard(
@@ -607,11 +605,9 @@ $url
                 val url = trakt.verificationUrl ?: "https://trakt.tv/activate"
                 val qr = remember(url) { runCatching { QrCodeGenerator.generate(url, 420, margin = 1) }.getOrNull() }
                 val sub = buildString {
-                    append("Tarayıcıdan adrese gidip kodu girin:
-$url
-")
-                    trakt.statusMessage?.let { append("$it
-") }
+                    appendLine("Tarayıcıdan adrese gidip kodu girin:")
+                    appendLine(url)
+                    trakt.statusMessage?.let { appendLine(it) }
                     trakt.errorMessage?.let { append("Hata: $it") }
                 }
                 RustQrCard(

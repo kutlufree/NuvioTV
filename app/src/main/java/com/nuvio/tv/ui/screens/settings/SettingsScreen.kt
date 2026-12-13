@@ -241,7 +241,6 @@ fun SettingsScreen(
             visibleSections.firstOrNull()?.category ?: SettingsCategory.APPEARANCE
         )
     }
-    }
     val railFocusRequesters = remember(visibleSections) {
         visibleSections.associate { it.category to FocusRequester() }
     }
