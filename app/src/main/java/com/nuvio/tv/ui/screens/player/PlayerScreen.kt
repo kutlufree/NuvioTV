@@ -1876,7 +1876,7 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Color(0xFF050816).copy(alpha = 0.52f))
             )
         }
         AnimatedVisibility(
@@ -1910,7 +1910,7 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Color(0xFF050816).copy(alpha = 0.52f))
             )
         }
 
@@ -1957,7 +1957,7 @@ fun PlayerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Color(0xFF050816).copy(alpha = 0.52f))
             )
         }
 
@@ -2003,7 +2003,7 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Color(0xFF050816).copy(alpha = 0.52f))
             )
         }
 
@@ -2919,7 +2919,7 @@ private fun PlayerControlsOverlay(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.7f),
+                            Color(0xFF060B1E).copy(alpha = 0.78f),
                             Color.Transparent
                         )
                     )
@@ -2936,7 +2936,7 @@ private fun PlayerControlsOverlay(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.Black.copy(alpha = 0.8f)
+                            Color(0xFF060B1E).copy(alpha = 0.86f)
                         )
                     )
                 )

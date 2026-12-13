@@ -68,8 +68,9 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
             next.items.joinToString { "${it.section}:${it.title}:${it.subtitle}:${it.icon}:${it.toggle}" }
         data = next
         if (nSig == sig) return
+        val pageChanged = next.pageTitle != data.pageTitle
         sig = nSig
-        sel = sel.coerceIn(0, maxOf(next.items.lastIndex, 0))
+        sel = if (pageChanged) 0 else sel.coerceIn(0, maxOf(next.items.lastIndex, 0))
         lastLeftSig = ""
         rowSigs.fill(null)
         hdrSigs.fill(null)
@@ -276,7 +277,7 @@ private class MenuListView(context: Context) : GLSurfaceView(context), GLSurface
 }
 
 @Composable
-private fun RustMenuScreen(
+internal fun RustMenuScreen(
     title: String,
     subtitle: String,
     leftIcon: String,
@@ -302,7 +303,7 @@ private fun RustMenuScreen(
     )
 }
 
-private fun askText(context: Context, title: String, onText: (String) -> Unit) {
+internal fun askText(context: Context, title: String, onText: (String) -> Unit) {
     val input = EditText(context).apply {
         setSingleLine()
         imeOptions = EditorInfo.IME_ACTION_DONE

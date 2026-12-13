@@ -10,7 +10,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 
 internal object RustBitmapCache {
-    private val mem = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
+    private val mem = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
 

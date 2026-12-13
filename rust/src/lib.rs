@@ -72,17 +72,20 @@ const FS: &str = "precision mediump float;varying vec2 u;uniform sampler2D t;\
 uniform mediump vec4 r;uniform vec4 c;uniform float m;uniform float rad;\
 void main(){\
 if(m>7.5){\
-float g=clamp(1.0-length((u-vec2(0.56,0.14))*vec2(0.75,1.10)),0.0,1.0);\
-float g2=clamp(1.0-length((u-vec2(0.20,0.50))*vec2(0.95,1.25)),0.0,1.0);\
-vec3 bg=mix(vec3(0.020,0.028,0.068),vec3(0.068,0.115,0.295),g*0.85+g2*0.25);\
-float dither=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;\
-gl_FragColor=vec4(bg+dither,1.0);return;\
+vec2 p1=(u-vec2(0.56,0.14))*vec2(0.75,1.10);\
+float g=max(0.0,1.0-dot(p1,p1)*0.85);\
+vec3 bg=mix(vec3(0.020,0.028,0.068),vec3(0.068,0.115,0.295),g*0.92);\
+gl_FragColor=vec4(bg,1.0);return;\
 }\
+float a=1.0;\
+float e=-10.0;\
+if(rad>0.5|| (m>1.5&&m<3.5)){\
 float R=clamp(rad,0.0,min(r.z,r.w)*0.5);\
 vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+R;\
-float e=length(max(d,0.0))+min(max(d.x,d.y),0.0)-R;\
-float a=1.0-smoothstep(-1.0,1.0,e);\
+e=length(max(d,0.0))+min(max(d.x,d.y),0.0)-R;\
+a=1.0-smoothstep(-1.0,1.0,e);\
 if(a<=0.001)discard;\
+}\
 if(m>1.5&&m<3.5){\
 float bw=(m<2.5)?3.5:1.5;\
 float inner=smoothstep(-bw-1.0,-bw+1.0,e);\
@@ -123,7 +126,7 @@ unsafe fn quadc(s: &State, loc: &[i32; 5], x: f32, y: f32, w: f32, h: f32, tex: 
 }
 
 fn spring(p: &mut f32, v: &mut f32, to: f32, dt: f32) {
-    let k: f32 = 260.0;
+    let k: f32 = 420.0;
     *v += (k * (to - *p) - 2.0 * k.sqrt() * *v) * dt;
     *p += *v * dt;
 }
@@ -132,7 +135,7 @@ fn height(r: &Row, k: f32) -> f32 {
     if r.hero { 822.0 * k } else if r.chips { 172.0 * k } else { 760.0 * k }
 }
 
-fn ease(v: &mut f32, to: f32, dt: f32) { *v += (to - *v) * (1.0 - (-14.0 * dt).exp()); }
+fn ease(v: &mut f32, to: f32, dt: f32) { *v += (to - *v) * (1.0 - (-19.0 * dt).exp()); }
 
 macro_rules! jni {
     ($n:ident($($a:ident: $t:ty),*) $(-> $r:ty)? $b:block) => {

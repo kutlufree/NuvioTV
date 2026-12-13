@@ -50,6 +50,8 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
 
     init {
         Fonts.load(context)
+        val dm = context.resources.displayMetrics
+        if (dm.widthPixels > 1920 || dm.heightPixels > 1080) holder.setFixedSize(1920, 1080)
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
@@ -110,7 +112,7 @@ private class DetailView(context: Context) : GLSurfaceView(context), GLSurfaceVi
     private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color; textSize = size
         typeface = Typeface.create(Fonts.face, if (bold) Typeface.BOLD else Typeface.NORMAL)
-        setShadowLayer(5f, 0f, 2f, 0x99000000.toInt())
+        setShadowLayer(5f, 0f, 2f, 0x96000000.toInt())
     }
 
     private fun drawThumb(c: Canvas, x: Float, y: Float, size: Float) {

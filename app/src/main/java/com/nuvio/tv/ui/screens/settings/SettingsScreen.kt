@@ -195,28 +195,17 @@ fun SettingsScreen(
         rustJumpCategory = null
     }
     if (com.nuvio.tv.ui.rust.Native.available && !classic) {
-        val activeProf = com.nuvio.tv.ui.rust.Native.profileName.ifBlank { "Ana Profil" }
-        val openCat: (SettingsCategory) -> Unit = { cat ->
-            rustJumpCategory = cat.name
-            classic = true
-        }
-        com.nuvio.tv.ui.rust.RustSettings(
-            listOf(
-                com.nuvio.tv.ui.rust.RustMenuItem("Hesap Ayrıntıları", "QR giriş ve hesap durumu", "HESAP", "account", onClick = onNavigateToAuthQrSignIn),
-                com.nuvio.tv.ui.rust.RustMenuItem("Profil Değiştir", "Geçerli: $activeProf", "HESAP", "profile", onClick = onNavigateToManageProfiles),
-                com.nuvio.tv.ui.rust.RustMenuItem("Eklentiler", "Eklenti ekle, kaldır ve yönet", "EKLENTİLER", "addon", onClick = onNavigateToAddons),
-                com.nuvio.tv.ui.rust.RustMenuItem("Plugin'ler", "Yerel eklentiler ve sağlayıcılar", "EKLENTİLER", "addon", onClick = onNavigateToPlugins),
-                com.nuvio.tv.ui.rust.RustMenuItem("Katalog Sırası", "Ana ekran sıralamasını düzenle", "EKLENTİLER", "chevron", onClick = onNavigateToCatalogOrder),
-                com.nuvio.tv.ui.rust.RustMenuItem("Koleksiyonlar", "Özel koleksiyonları yönet", "EKLENTİLER", "chevron", onClick = onNavigateToCollections),
-                com.nuvio.tv.ui.rust.RustMenuItem("Debrid / Usenet / TMDB", "Debrid hizmeti, Usenet ve bağlantılar", "SERVİSLER", "link") { openCat(SettingsCategory.INTEGRATION) },
-                com.nuvio.tv.ui.rust.RustMenuItem("İzleme Takibi", "Trakt, Simkl ve MDBList senkronizasyonu", "SERVİSLER", "chevron") { openCat(SettingsCategory.TRACKING) },
-                com.nuvio.tv.ui.rust.RustMenuItem("Oynatma Ayarları", "Oynatıcı motoru, ses, altyazı ve önbellek", "OYNATMA & GÖRÜNÜM", "play") { openCat(SettingsCategory.PLAYBACK) },
-                com.nuvio.tv.ui.rust.RustMenuItem("Görünüm ve Düzen", "Tema, renkler ve ana ekran düzeni", "OYNATMA & GÖRÜNÜM", "palette") { openCat(SettingsCategory.APPEARANCE) },
-                com.nuvio.tv.ui.rust.RustMenuItem("Gelişmiş & Tüm Ayarlar", "Tam klasik ayar menüsünü aç", "SİSTEM", "gear") {
-                    rustJumpCategory = null
-                    classic = true
-                }
-            )
+        com.nuvio.tv.ui.rust.RustSettingsRouter(
+            onNavigateToAddons = onNavigateToAddons,
+            onNavigateToPlugins = onNavigateToPlugins,
+            onNavigateToCatalogOrder = onNavigateToCatalogOrder,
+            onNavigateToCollections = onNavigateToCollections,
+            onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
+            onNavigateToManageProfiles = onNavigateToManageProfiles,
+            onOpenClassic = {
+                rustJumpCategory = null
+                classic = true
+            }
         )
         return
     }

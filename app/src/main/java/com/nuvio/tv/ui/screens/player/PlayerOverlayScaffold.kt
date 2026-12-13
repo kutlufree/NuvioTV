@@ -36,7 +36,7 @@ internal fun PlayerOverlayScaffold(
     captureKeys: Boolean = true,
     dismissOnCenter: Boolean = false,
     dismissOnBackgroundClick: Boolean = false,
-    overlayTint: Color = Color.Black.copy(alpha = 0.34f),
+    overlayTint: Color = Color(0xFF050816).copy(alpha = 0.38f),
     contentPadding: PaddingValues = PaddingValues(),
     topEndContent: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
@@ -111,7 +111,7 @@ internal fun PlayerOverlayScaffold(
                         val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
                         val horizontalGradient = Brush.horizontalGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.88f),
+                                Color(0xFF060B1E).copy(alpha = 0.90f),
                                 Color.Transparent
                             ),
                             startX = if (rtl) size.width else 0f,
