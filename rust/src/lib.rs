@@ -21,14 +21,18 @@ extern "C" {
 struct Card { poster: u32, wide: u32, info: u32 }
 #[derive(Default)]
 struct Row { title: u32, cards: Vec<Card>, col: usize, pos: f32, vel: f32, focus: f32, hero: bool }
-struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 4], menu: usize, sel: usize, mt: [u32; 3], ma: f32 }
-static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 4], menu: 0, sel: 0, mt: [0; 3], ma: 0.0 });
+struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 6], menu: usize, sel: usize, mt: [u32; 3], ma: f32, page: bool, pn: usize, ps: usize, py: f32, pt: [u32; 10] }
+static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 6], menu: 0, sel: 0, mt: [0; 3], ma: 0.0, page: false, pn: 0, ps: 0, py: 0.0, pt: [0; 10] });
 
 const VS: &str = "attribute vec2 p;uniform mediump vec4 r;uniform vec2 s;varying vec2 u;void main(){u=p;vec2 q=(r.xy+p*r.zw)/s*2.0-1.0;gl_Position=vec4(q.x,-q.y,0.0,1.0);}";
 const FS: &str = "precision mediump float;varying vec2 u;uniform sampler2D t;uniform mediump vec4 r;uniform vec4 c;uniform float m;\
-void main(){float R=14.0;vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+R;float e=length(max(d,0.0))-R;\
+void main(){float R=(m>3.5&&m<4.5||m>5.5)?r.w*0.5:14.0;vec2 d=abs((u-0.5)*r.zw)-r.zw*0.5+R;float e=length(max(d,0.0))-R;\
 float a=1.0-smoothstep(-1.0,1.0,e);vec4 o=m>0.5?texture2D(t,u)*c.a:vec4(c.rgb*c.a,c.a);\
-if(m>1.5){o=vec4(c.a)*smoothstep(-5.0,-3.0,e);}gl_FragColor=o*a;}";
+if(m>1.5){o=vec4(c.a)*smoothstep(-5.0,-3.0,e);}\
+if(m>2.5){o=vec4(0.0,0.0,0.0,c.a*(1.0-smoothstep(0.1,0.75,u.x)));}\
+if(m>3.5){o=vec4(0.937,0.89,0.969,1.0)*c.a;}\
+if(m>4.5){float t2=texture2D(t,u).a*c.a;o=vec4(0.10,0.06,0.19,1.0)*t2;}\
+if(m>5.5){o=vec4(0.12,0.12,0.12,0.12)*c.a;}gl_FragColor=o*a;}";
 
 unsafe fn shader(kind: u32, src: &str) -> u32 {
     let s = glCreateShader(kind);
@@ -66,6 +70,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_init() { unsafe {
     glAttachShader(p, shader(0x8B31, VS)); glAttachShader(p, shader(0x8B30, FS));
     glBindAttribLocation(p, 0, b"p\0".as_ptr()); glLinkProgram(p);
     s.prog = p;
+    s.pt = [0; 10];
     for (i, n) in [&b"r\0"[..], b"s\0", b"c\0", b"m\0"].iter().enumerate() { s.loc[i] = glGetUniformLocation(p, n.as_ptr()); }
     // GL bağlamı yenilendiyse eski doku numaraları geçersizdir
     for r in s.rows.iter_mut() { r.title = 0; for c in r.cards.iter_mut() { c.poster = 0; c.wide = 0; c.info = 0; } }
@@ -76,6 +81,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_resize(w: i32, h: i32) { unsafe {
 jni!(Java_com_nuvio_tv_ui_rust_Native_row(row: i32, count: i32) {
     let mut s = S.lock().unwrap();
     let i = row as usize;
+    s.page = false;
     if i == 0 { s.rows.truncate(0); s.row = 0; s.y = 0.0; }
     s.rows.push(Row { cards: vec![Card::default(); count.unsigned_abs() as usize], hero: count < 0, ..Default::default() });
 });
@@ -103,7 +109,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_key(dir: i32) -> i32 {
         match dir {
             1 => { s.top = false; return (s.row * 1000 + s.rows[s.row].col) as i32; }
             2 => { if s.tab == 0 { return -1; } s.tab -= 1; }
-            3 => { if s.tab < 3 { s.tab += 1; } }
+            3 => { if s.tab < 5 { s.tab += 1; } }
             _ => {}
         }
         return -100 - s.tab as i32;
@@ -127,12 +133,24 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     let s = &mut *g;
     let k = s.h / 1080.0;
     let (cw, ch, ww, gap, _step) = (250.0 * k, 375.0 * k, 667.0 * k, 20.0 * k, 650.0 * k);
-    glClearColor(0.035, 0.035, 0.05, 1.0); glClear(0x4000);
+    glClearColor(0.0, 0.0, 0.0, 1.0); glClear(0x4000);
     glUseProgram(s.prog); glBindBuffer(0x8892, 0); glEnable(0x0BE2); glBlendFunc(1, 0x0303);
     static V: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
     glVertexAttribPointer(0, 2, 0x1406, 0, 0, V.as_ptr()); glEnableVertexAttribArray(0);
     glUniform2f(s.loc[1], s.w, s.h);
     let target: f32 = s.rows.iter().take(s.row).map(|r| height(r, k)).sum();
+    if s.page {
+        let y0 = 440.0 * k;
+        ease(&mut s.py, s.ps as f32, dt);
+        if s.pt[0] != 0 { quad(s, 0.0, 0.0, s.w, s.h, s.pt[0], 1.0, 1.0); }
+        if s.pt[1] != 0 { quad(s, 60.0 * k, 90.0 * k, 1000.0 * k, 320.0 * k, s.pt[1], 1.0, 1.0); }
+        if s.pn > 0 { quad(s, 70.0 * k, y0 + s.py * 80.0 * k, 920.0 * k, 70.0 * k, 0, 4.0, 1.0); }
+        for i in 0..s.pn {
+            let dark = if i == s.ps { 5.0 } else { 1.0 };
+            if s.pt[2 + i] != 0 { quad(s, 80.0 * k, y0 + i as f32 * 80.0 * k, 900.0 * k, 70.0 * k, s.pt[2 + i], dark, 1.0); }
+        }
+        return;
+    }
     ease(&mut s.y, target, dt);
     let mut top = 130.0 * k - s.y;
     for i in 0..s.rows.len() {
@@ -154,10 +172,12 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
             for (j, a) in [(base, 1.0), (base + 1, frac)] {
                 if let Some(c) = r.cards.get(j) { if c.wide != 0 { quad(s, x0, y0, hw, hh, c.wide, 1.0, a); } }
             }
+            quad(s, x0, y0, hw, hh, 0, 3.0, 0.9);
             if let Some(c) = r.cards.get(r.col) {
                 if c.info != 0 {
-                    quad(s, x0 + 24.0 * k, y0 + hh - 200.0 * k, 1040.0 * k, 180.0 * k, 0, 0.0, 0.7);
-                    quad(s, x0 + 44.0 * k, y0 + hh - 190.0 * k, 1000.0 * k, 160.0 * k, c.info, 1.0, 1.0);
+                    quad(s, x0 + 56.0 * k, y0 + hh - 100.0 * k, 240.0 * k, 64.0 * k, 0, if active { 4.0 } else { 6.0 }, 1.0);
+                    quad(s, x0 + 56.0 * k, y0 + hh - 270.0 * k, 1000.0 * k, 160.0 * k, c.info, 1.0, 1.0);
+                    if s.pt[9] != 0 { quad(s, x0 + 56.0 * k, y0 + hh - 100.0 * k, 240.0 * k, 64.0 * k, s.pt[9], if active { 5.0 } else { 1.0 }, 1.0); }
                 }
             }
             for j in 0..r.cards.len() {
@@ -182,14 +202,18 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
         if r.focus > 0.01 { quad(s, x0, y, cw + (ww - cw) * r.focus, ch, 0, 2.0, r.focus); }
     }
     // üst hap menü: seçim kutusu sekmeler arasında kayar
-    let (tw, th) = (220.0 * k, 60.0 * k);
-    let left = s.w - 4.0 * tw - 60.0 * k;
+    let (tw, th) = (230.0 * k, 58.0 * k);
+    let left = (s.w - 6.0 * tw) * 0.5;
     ease(&mut s.tx, s.tab as f32, dt);
-    quad(s, left, 30.0 * k, 4.0 * tw, th, 0, 0.0, 0.95);
     let hx = left + s.tx * tw;
-    quad(s, hx, 30.0 * k, tw, th, 0, 0.0, 1.0);
-    if s.top { quad(s, hx, 30.0 * k, tw, th, 0, 2.0, 1.0); }
-    for i in 0..4 { if s.tabs[i] != 0 { quad(s, left + i as f32 * tw, 30.0 * k, tw, th, s.tabs[i], 1.0, 1.0); } }
+    for i in 0..6 { quad(s, left + i as f32 * tw + 8.0 * k, 30.0 * k, tw - 16.0 * k, th, 0, 6.0, 1.0); }
+    quad(s, hx + 8.0 * k, 30.0 * k, tw - 16.0 * k, th, 0, 4.0, if s.top { 1.0 } else { 0.85 });
+    for i in 0..6 {
+        if s.tabs[i] != 0 {
+            let dark = if (s.tx - i as f32).abs() < 0.5 { 5.0 } else { 1.0 };
+            quad(s, left + i as f32 * tw + 5.0 * k, 29.0 * k, 220.0 * k, 60.0 * k, s.tabs[i], dark, 1.0);
+        }
+    }
     // uzun basma menüsü
     let open = if s.menu > 0 { 1.0 } else { 0.0 };
     ease(&mut s.ma, open, dt);
@@ -205,4 +229,11 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
 }});
 jni!(Java_com_nuvio_tv_ui_rust_Native_menu(count: i32) {
     let mut s = S.lock().unwrap(); s.menu = (count as usize).min(3); s.sel = 0;
+});
+
+jni!(Java_com_nuvio_tv_ui_rust_Native_page(count: i32, sel: i32) {
+    let mut s = S.lock().unwrap(); s.page = true; s.pn = (count as usize).min(8); s.ps = sel.max(0) as usize;
+});
+jni!(Java_com_nuvio_tv_ui_rust_Native_pageTex(slot: i32, id: i32) {
+    let mut s = S.lock().unwrap(); if let Some(t) = s.pt.get_mut(slot as usize) { *t = id as u32; }
 });

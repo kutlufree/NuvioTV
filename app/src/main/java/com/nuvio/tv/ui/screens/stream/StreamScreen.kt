@@ -1021,7 +1021,16 @@ private fun RightStreamSection(
                             EmptyState()
                         }
                         else -> {
-                            StreamsList(
+                            if (com.nuvio.tv.ui.rust.Native.available) com.nuvio.tv.ui.rust.RustPage(
+                                backdrop = null,
+                                title = "Kaynaklar",
+                                body = "",
+                                items = streams.map { s ->
+                                    (s.addonName + " · " + s.getDisplayName() + "  " + s.getDisplayDescription().orEmpty())
+                                        .replace('\n', ' ') to { onStreamSelected(s) }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            ) else StreamsList(
                                 streams = streams,
                                 sharedStream = sharedStream,
                                 partySource = partySource,

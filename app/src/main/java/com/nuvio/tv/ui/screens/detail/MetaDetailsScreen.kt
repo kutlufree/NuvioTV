@@ -928,7 +928,27 @@ fun MetaDetailsScreen(
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {
                     PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl ?: meta.backdropUrl)
                 }
-                MetaDetailsContent(
+                if (com.nuvio.tv.ui.rust.Native.available) {
+                    val library = (if (uiState.isInLibrary) "Kitaplıktan çıkar" else "Kitaplığa ekle") to
+                        { viewModel.onEvent(MetaDetailsEvent.OnToggleLibrary) }
+                    val episodes = meta.videos.filter { it.season != null && it.episode != null }
+                    val plays: List<Pair<String, () -> Unit>> = if (episodes.isEmpty()) listOf("▶  Oynat" to {
+                        onPlayClick(
+                            meta.videos.singleOrNull()?.id ?: meta.id, meta.apiType, meta.id, meta.name, meta.poster,
+                            meta.backdropUrl, meta.logo, null, null, null, genresString, yearString, null,
+                            meta.resolveContentLanguage()
+                        )
+                    }) else episodes.sortedWith(compareBy<Video>({ it.season == 0 }, { it.season }, { it.episode }))
+                        .map { v -> "▶  S${v.season} B${v.episode} · ${v.title}" to { playEpisode(v) } }
+                    com.nuvio.tv.ui.rust.RustPage(
+                        backdrop = meta.backdropUrl ?: meta.poster,
+                        title = meta.name,
+                        body = listOfNotNull(meta.imdbRating?.let { "★ $it" }, yearString, genresString).joinToString("  ") +
+                            "\n" + meta.description.orEmpty(),
+                        items = if (episodes.isEmpty()) plays + library else listOf(library) + plays,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else MetaDetailsContent(
                     modifier = Modifier.graphicsLayer {
                         alpha = playOnLoadReturnContentAlpha
                     },

@@ -5,6 +5,7 @@ import android.graphics.*
 import android.opengl.*
 import android.text.*
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -25,7 +26,10 @@ private class Line(val name: String, val items: List<Item>, val hero: Boolean = 
 object Native {
     var homeActive by mutableStateOf(false)
     var nav: (String) -> Unit = {}
+    var filter: (String?) -> Unit = {}
     @JvmStatic external fun menu(count: Int)
+    @JvmStatic external fun page(count: Int, sel: Int)
+    @JvmStatic external fun pageTex(slot: Int, id: Int)
     val available = runCatching { System.loadLibrary("nuviorust") }.isSuccess
     @JvmStatic external fun init()
     @JvmStatic external fun resize(w: Int, h: Int)
@@ -67,7 +71,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         val sig = next.map { l -> l.name + l.items.joinToString { it.key } }
         if (sig == signature) return
         signature = sig
-        row = 0; col = 0; tab = -1
+        row = 0; col = 0
         queueEvent { rebuild() }
     }
 
@@ -77,7 +81,8 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         rows.forEachIndexed { i, r -> Native.row(i, if (r.hero) -r.items.size else r.items.size) }
         fixed.forEach { GLES20.glDeleteTextures(1, intArrayOf(it), 0) }
         fixed.clear()
-        listOf("Ara", "Ana Sayfa", "Kitaplık", "Ayarlar").forEachIndexed { n, s -> fixed += texture(0, n, 4, label(s, 220, 60)) }
+        listOf("Ara", "Home", "Movies", "TV Shows", "Watchlist", "Ayarlar").forEachIndexed { n, s -> fixed += texture(0, n, 4, label(s, 220, 60)) }
+        Native.pageTex(9, texture(0, 0, 9, label("Detaylar", 240, 64)).also { fixed += it })
         load(0, 0)
     }
 
@@ -104,7 +109,8 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             }
             for (j in maxOf(c - 2, 0)..minOf(c + 8, r.items.lastIndex)) {
                 val m = r.items[j]
-                image("p$i:$j", i, j, 0, m.poster, 250, 375)
+                if (m.poster == null) put("p$i:$j", i, j, 0) { label(m.title, 250, 375) }
+                else image("p$i:$j", i, j, 0, m.poster, 250, 375)
                 if (i == focusRow && j in c - 1..c + 1) {
                     image("w$i:$j", i, j, 1, m.wide, 667, 375)
                     put("i$i:$j", i, j, 2) { text(m.title, m.desc, 1000, 160, 30f) }
@@ -130,7 +136,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, p, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
         b.recycle()
-        Native.tex(i, j, kind, id[0])
+        if (kind != 9) Native.tex(i, j, kind, id[0])
         return id[0]
     }
 
@@ -252,7 +258,14 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             Native.menu(0)
             action?.invoke()
         } else if (tab >= 0) {
-            listOf("search", null, "library", "settings")[tab]?.let { Native.nav(it) }
+            when (tab) {
+                0 -> Native.nav("search")
+                1 -> Native.filter(null)
+                2 -> Native.filter("movie")
+                3 -> Native.filter("series")
+                4 -> Native.nav("library")
+                else -> Native.nav("settings")
+            }
         } else current()?.open?.invoke()
         return true
     }
@@ -269,6 +282,11 @@ fun RustHome(
     onRemove: (String, Int?, Int?, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var more by remember { mutableStateOf<String?>(null) }
+    var type by remember { mutableStateOf<String?>(null) }
+    SideEffect { Native.filter = { type = it; more = null } }
+    BackHandler(enabled = more != null) { more = null }
+    val shown = rows.filter { r -> type == null || r.items.firstOrNull()?.apiType == type }
     val resumeLine = Line("İzlemeye devam et", watching.map { w ->
         when (w) {
             is ContinueWatchingItem.InProgress -> w.progress.let { p ->
@@ -286,15 +304,23 @@ fun RustHome(
             }
         }
     })
-    val lines = (listOf(resumeLine) + rows.map { r ->
-        Line(r.catalogName, r.items.take(40).map { m ->
+    val lines = (listOf(resumeLine) + shown.map { r ->
+        val id = r.catalogName + r.items.firstOrNull()?.apiType
+        val cards = r.items.take(if (more == id) 70 else 20).map { m ->
             val head = listOfNotNull(m.imdbRating?.let { "★ $it" }, m.releaseInfo, m.genres.firstOrNull()).joinToString(" · ")
             Item(m.id, m.name + "   " + head, m.poster, m.backdropUrl ?: m.poster, m.description.orEmpty(),
                 { onOpen(m.id, m.apiType, r.addonBaseUrl) }, { onHold(m, r.addonBaseUrl) }, emptyList())
-        })
+        }
+        val all = Item("more:" + id, "Tümünü gör", null, null, "", { more = id }, null, emptyList())
+        Line(r.catalogName, if (more == id) cards else cards + all)
     }).filter { it.items.isNotEmpty() }.take(12).let { all ->
-        val first = rows.firstOrNull { it.items.isNotEmpty() }
+        val first = shown.firstOrNull { it.items.isNotEmpty() }
         if (first == null) all else listOf(Line("", all.first { it.name == first.catalogName }.items.take(6), true)) + all
+    }
+    val open = shown.firstOrNull { it.catalogName + it.items.firstOrNull()?.apiType == more }
+    val grid = open?.let { r ->
+        lines.firstOrNull { l -> !l.hero && l.items.firstOrNull()?.key == r.items.firstOrNull()?.id && l.items.lastOrNull()?.key?.startsWith("more:") == false }
+            ?.items?.chunked(6)?.mapIndexed { n, part -> Line(if (n == 0) r.catalogName else "", part) }
     }
     DisposableEffect(Unit) {
         Native.homeActive = true
@@ -303,7 +329,7 @@ fun RustHome(
     AndroidView(
         modifier = modifier,
         factory = { HomeView(it).apply { post { requestFocus() } } },
-        update = { it.submit(lines) },
+        update = { it.submit(grid ?: lines) },
         onRelease = { it.onPause() }
     )
 }
