@@ -66,6 +66,11 @@ jobs:
           cargo install cargo-ndk --version 3.5.4 --locked
           cargo ndk -t armeabi-v7a -t arm64-v8a --platform 24 -o ../app/src/main/jniLibs build --release
 
+      - name: Yazı tipi
+        run: |
+          mkdir -p app/src/main/assets/rustui
+          curl -fsSL -o app/src/main/assets/rustui/Montserrat.ttf https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-SemiBold.ttf || rm -f app/src/main/assets/rustui/Montserrat.ttf
+
       - name: Build APK
         run: ./gradlew :app:assembleFullRelease --stacktrace
 

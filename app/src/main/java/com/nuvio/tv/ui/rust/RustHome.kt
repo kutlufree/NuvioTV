@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-private class Item(val key: String, val title: String, val poster: String?, val wide: String?, val desc: String,
+internal class Item(val key: String, val title: String, val poster: String?, val wide: String?, val desc: String,
     val open: () -> Unit, val hold: (() -> Unit)?, val menu: List<Pair<String, () -> Unit>>,
     val logo: String? = null, val rating: Float? = null, val info: String = "", val genre: String? = null)
 private class Line(val name: String, val items: List<Item>, val hero: Boolean = false, val chips: Boolean = false)
@@ -58,6 +58,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private val pending = HashSet<String>()
 
     init {
+        Fonts.load(context)
         android.util.Log.i("RustHome", "nuvio rust ekrani acildi")
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
@@ -90,7 +91,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             }
             fixed += texture(0, n, 4, b)
         }
-        Native.pageTex(9, texture(0, 0, 9, label("View Details", 274, 79, 28f)).also { fixed += it })
+        Native.pageTex(17, texture(0, 0, 9, label("View Details", 274, 79, 28f)).also { fixed += it })
         load(0, 0)
     }
 
@@ -111,10 +112,8 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
             }
             val c = if (i == focusRow) focusCol else 0
             if (r.hero) {
-                for (j in maxOf(c - 1, 0)..minOf(c + 1, r.items.lastIndex)) {
-                    val m = r.items[j]
-                    later("a$j", i, j, 0, m.wide, 64, 36) { it?.let { b -> Bitmap.createScaledBitmap(b, 12, 7, true).copy(Bitmap.Config.ARGB_8888, true) } }
-                    later("h$j", i, j, 1, m.wide, 1780, 813) { it?.let { b -> crop(b, 1780, 813) } }
+                r.items.forEachIndexed { j, m ->
+                    later("h$j", i, j, 1, m.wide, 1280, 585) { it?.let { b -> heroArt(crop(b, 1280, 585)) } }
                     later("hi$j", i, j, 2, m.logo, 420, 140) { heroText(m, it) }
                 }
                 continue
@@ -126,7 +125,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
                 else later("p$i:$j", i, j, 0, m.poster, 315, 504) { it?.let { b -> crop(b, 315, 504) } }
                 if (j in c - 1..c + 1 && m.wide != null) {
                     later("w$i:$j", i, j, 1, m.wide, 872, 504) { it?.let { b -> wideArt(crop(b, 872, 504), m) } }
-                    put("i$i:$j", i, j, 2) { infoText(m) }
+                    later("i$i:$j", i, j, 2, null, 1, 1) { infoText(m) }
                 }
             }
         }
@@ -134,7 +133,7 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
 
     private fun paint(size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size; this.color = color
-        typeface = Typeface.create("sans-serif-medium", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        typeface = Typeface.create(Fonts.face, if (bold) Typeface.BOLD else Typeface.NORMAL)
         setShadowLayer(6f, 0f, 2f, 0xAA000000.toInt())
     }
 
@@ -173,6 +172,12 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
         } else c.drawText(TextUtils.ellipsize(m.title, paint(56f, bold = true), 700f, TextUtils.TruncateAt.END).toString(), 0f, 180f, paint(56f, bold = true))
         metaLine(c, m, 245f, 28f)
         paragraph(c, m.desc, 700, 280f, 28f)
+        return out
+    }
+
+    private fun heroArt(out: Bitmap): Bitmap {
+        val shade = Paint().apply { shader = LinearGradient(128f, 0f, 900f, 0f, 0xE6000000.toInt(), 0, Shader.TileMode.CLAMP) }
+        Canvas(out).drawRect(0f, 0f, 1280f, 585f, shade)
         return out
     }
 
@@ -249,11 +254,11 @@ private class HomeView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private fun text(title: String, body: String, w: Int, h: Int, size: Float): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = size; typeface = Typeface.DEFAULT_BOLD }
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = size; typeface = Typeface.create(Fonts.face, Typeface.BOLD) }
         canvas.drawText(TextUtils.ellipsize(title, paint, w.toFloat(), TextUtils.TruncateAt.END).toString(), 0f, size, paint)
         if (body.isNotEmpty()) {
             paint.textSize = size * .8f
-            paint.typeface = Typeface.DEFAULT
+            paint.typeface = Fonts.face
             paint.color = 0xFFB8B8C0.toInt()
             canvas.translate(0f, size * 1.5f)
             StaticLayout.Builder.obtain(body, 0, body.length, paint, w).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).build().draw(canvas)
@@ -356,6 +361,7 @@ fun RustHome(
     SideEffect { Native.filter = { type = it; more = null } }
     BackHandler(enabled = more != null) { more = null }
     val shown = rows.filter { r -> type == null || r.items.firstOrNull()?.apiType == type }
+    if (rows.isNotEmpty() && rows.first().addonId != "library") SearchSeed.rows = rows
     val resumeLine = Line("İzlemeye devam et", watching.map { w ->
         when (w) {
             is ContinueWatchingItem.InProgress -> w.progress.let { p ->
@@ -400,6 +406,11 @@ fun RustHome(
     DisposableEffect(Unit) {
         Native.homeActive = true
         onDispose { Native.homeActive = false }
+    }
+    val full = open?.let { o -> lines.firstOrNull { l -> !l.hero && !l.chips && l.items.firstOrNull()?.key == o.items.firstOrNull()?.id && l.items.lastOrNull()?.key?.startsWith("more:") == false } }
+    if (full != null) {
+        RustGrid(full.name, full.items)
+        return
     }
     AndroidView(
         modifier = modifier,

@@ -21,8 +21,8 @@ extern "C" {
 struct Card { poster: u32, wide: u32, info: u32 }
 #[derive(Default)]
 struct Row { chips: bool, title: u32, cards: Vec<Card>, col: usize, pos: f32, vel: f32, focus: f32, hero: bool }
-struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 7], menu: usize, sel: usize, mt: [u32; 3], bar: f32, ma: f32, page: bool, pn: usize, ps: usize, py: f32, pt: [u32; 10] }
-static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 7], menu: 0, sel: 0, mt: [0; 3], bar: 0.0, ma: 0.0, page: false, pn: 0, ps: 0, py: 0.0, pt: [0; 10] });
+struct State { rows: Vec<Row>, row: usize, y: f32, w: f32, h: f32, prog: u32, loc: [i32; 5], top: bool, tab: usize, tx: f32, tabs: [u32; 7], menu: usize, sel: usize, mt: [u32; 3], bar: f32, ma: f32, page: bool, pn: usize, ps: usize, py: f32, pt: [u32; 18] }
+static S: Mutex<State> = Mutex::new(State { rows: Vec::new(), row: 0, y: 0.0, w: 1920.0, h: 1080.0, prog: 0, loc: [0; 5], top: false, tab: 1, tx: 1.0, tabs: [0; 7], menu: 0, sel: 0, mt: [0; 3], bar: 0.0, ma: 0.0, page: false, pn: 0, ps: 0, py: 0.0, pt: [0; 18] });
 
 const VS: &str = "attribute vec2 p;uniform mediump vec4 r;uniform vec2 s;varying vec2 u;void main(){u=p;vec2 q=(r.xy+p*r.zw)/s*2.0-1.0;gl_Position=vec4(q.x,-q.y,0.0,1.0);}";
 const FS: &str = "precision mediump float;varying vec2 u;uniform sampler2D t;uniform mediump vec4 r;uniform vec4 c;uniform float m;\
@@ -71,7 +71,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_init() { unsafe {
     glAttachShader(p, shader(0x8B31, VS)); glAttachShader(p, shader(0x8B30, FS));
     glBindAttribLocation(p, 0, b"p\0".as_ptr()); glLinkProgram(p);
     s.prog = p;
-    s.pt = [0; 10];
+    s.pt = [0; 18];
     for (i, n) in [&b"r\0"[..], b"s\0", b"c\0", b"m\0"].iter().enumerate() { s.loc[i] = glGetUniformLocation(p, n.as_ptr()); }
     // GL bağlamı yenilendiyse eski doku numaraları geçersizdir
     for r in s.rows.iter_mut() { r.title = 0; for c in r.cards.iter_mut() { c.poster = 0; c.wide = 0; c.info = 0; } }
@@ -142,8 +142,39 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     let target: f32 = s.rows.iter().take(s.row).map(|r| height(r, k)).sum();
     if s.page {
         let (y0, step) = (600.0 * k, 68.0 * k);
+        if s.pn >= 300 {
+            if s.pt[0] != 0 { quad(s, 0.0, 0.0, 1920.0 * k, 170.0 * k, s.pt[0], 1.0, 1.0); }
+            if s.pt[1] != 0 { quad(s, 0.0, 190.0 * k, 500.0 * k, 900.0 * k, s.pt[1], 1.0, 1.0); }
+            for i in 0..(s.pn - 300).min(15) {
+                let x = (534.0 + (i % 5) as f32 * 266.0) * k;
+                let y = (190.0 + (i / 5) as f32 * 412.0) * k;
+                if s.pt[2 + i] != 0 { quad(s, x, y, 250.0 * k, 390.0 * k, s.pt[2 + i], 1.0, 1.0); }
+                if i == s.ps { quad(s, x, y, 250.0 * k, 390.0 * k, 0, 2.0, 1.0); }
+            }
+            return;
+        }
         ease(&mut s.py, s.ps as f32, dt);
         if s.pt[0] != 0 { quad(s, -20.0, -20.0, s.w + 40.0, s.h + 40.0, s.pt[0], 1.0, 1.0); }
+        if s.pn >= 200 {
+            if s.pt[1] != 0 { quad(s, 0.0, 0.0, s.w, s.h, s.pt[1], 1.0, 1.0); }
+            for i in 0..(s.pn - 200).min(12) {
+                let x = (90.0 + (i % 4) as f32 * 320.0) * k;
+                let y = (140.0 + (i / 4) as f32 * 440.0) * k;
+                if s.pt[2 + i] != 0 { quad(s, x, y, 300.0 * k, 420.0 * k, s.pt[2 + i], 1.0, 1.0); }
+                if i == s.ps { quad(s, x, y, 300.0 * k, 420.0 * k, 0, 2.0, 1.0); }
+            }
+            return;
+        }
+        if s.pn >= 100 {
+            if s.pt[1] != 0 { quad(s, 0.0, 0.0, s.w, s.h, s.pt[1], 1.0, 1.0); }
+            for i in 0..(s.pn - 100).min(4) {
+                let y = (166.0 + i as f32 * 267.0) * k;
+                if s.pt[2 + i] != 0 { quad(s, 748.0 * k, y, 453.0 * k, 242.0 * k, s.pt[2 + i], 1.0, 1.0); }
+                if s.pt[6 + i] != 0 { quad(s, 1225.0 * k, y, 600.0 * k, 200.0 * k, s.pt[6 + i], 1.0, 1.0); }
+            }
+            quad(s, 748.0 * k, (166.0 * k) + s.py * 267.0 * k, 453.0 * k, 242.0 * k, 0, 2.0, 1.0);
+            return;
+        }
         if s.pt[1] != 0 { quad(s, 190.0 * k, 70.0 * k, 1100.0 * k, 500.0 * k, s.pt[1], 1.0, 1.0); }
         if s.pn > 0 { quad(s, 190.0 * k, y0 + s.py * step, 690.0 * k, 64.0 * k, 0, 7.0, 1.0); }
         for i in 0..s.pn {
@@ -157,10 +188,6 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
     let before: f32 = s.rows.iter().take(s.row).map(|r| height(r, k)).sum();
     let anchor: f32 = match s.rows.get(s.row) { Some(r) if r.hero => 125.0, Some(r) if r.chips => 800.0, _ => 147.0 } * k;
     ease(&mut s.y, 125.0 * k + before - anchor, dt);
-    // hero rengini arka plana yay
-    if let Some(r) = s.rows.first() {
-        if s.row == 0 && r.hero { if let Some(c) = r.cards.get(r.col) { if c.poster != 0 { quad(s, -30.0, -30.0, s.w + 60.0, s.h + 60.0, c.poster, 1.0, 0.45); } } }
-    }
     let mut top = 125.0 * k - s.y;
     for i in 0..s.rows.len() {
         let active = i == s.row && !s.top;
@@ -181,10 +208,9 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_frame(dt: f32) { unsafe {
             for (j, a) in [(base, 1.0), (base + 1, frac)] {
                 if let Some(c) = r.cards.get(j) { if c.wide != 0 { quad(s, x0, y0, hw, hh, c.wide, 1.0, a); } }
             }
-            quad(s, x0, y0, hw, hh, 0, 3.0, 0.85);
             if let Some(c) = r.cards.get(r.col) { if c.info != 0 { quad(s, x0 + 83.0 * k, y0 + 250.0 * k, 800.0 * k, 410.0 * k, c.info, 1.0, 1.0); } }
             quad(s, x0 + 90.0 * k, y0 + 681.0 * k, 274.0 * k, 79.0 * k, 0, 4.0, if active { 1.0 } else { 0.8 });
-            if s.pt[9] != 0 { quad(s, x0 + 90.0 * k, y0 + 681.0 * k, 274.0 * k, 79.0 * k, s.pt[9], 5.0, 1.0); }
+            if s.pt[17] != 0 { quad(s, x0 + 90.0 * k, y0 + 681.0 * k, 274.0 * k, 79.0 * k, s.pt[17], 5.0, 1.0); }
             if active { quad(s, x0, y0, hw, hh, 0, 2.0, 1.0); }
         } else if r.chips {
             let off = (r.pos - 5.0).max(0.0);
@@ -249,7 +275,7 @@ jni!(Java_com_nuvio_tv_ui_rust_Native_menu(count: i32) {
 });
 
 jni!(Java_com_nuvio_tv_ui_rust_Native_page(count: i32, sel: i32) {
-    let mut s = S.lock().unwrap(); s.page = true; s.pn = (count as usize).min(8); s.ps = sel.max(0) as usize;
+    let mut s = S.lock().unwrap(); s.page = true; s.pn = count.max(0) as usize; s.ps = sel.max(0) as usize;
 });
 jni!(Java_com_nuvio_tv_ui_rust_Native_pageTex(slot: i32, id: i32) {
     let mut s = S.lock().unwrap(); if let Some(t) = s.pt.get_mut(slot as usize) { *t = id as u32; }

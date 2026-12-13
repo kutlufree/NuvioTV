@@ -949,7 +949,13 @@ fun MetaDetailsScreen(
                         episodes.isEmpty() -> plays + library
                         else -> listOf<Pair<String, () -> Unit>>("▣   Bölümler" to { showEpisodes = true }, library)
                     }
-                    com.nuvio.tv.ui.rust.RustPage(
+                    if (showEpisodes) com.nuvio.tv.ui.rust.RustEpisodes(
+                        name = meta.name,
+                        meta = listOfNotNull(rating, yearString).joinToString("  ·  "),
+                        backdrop = meta.backdropUrl ?: meta.poster,
+                        videos = episodes,
+                        onPlay = { playEpisode(it) }
+                    ) else com.nuvio.tv.ui.rust.RustPage(
                         backdrop = meta.backdropUrl ?: meta.poster,
                         title = meta.name,
                         body = listOfNotNull(rating, yearString, genresString).joinToString("  ") + "\n" +

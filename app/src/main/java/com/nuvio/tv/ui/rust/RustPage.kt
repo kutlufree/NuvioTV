@@ -28,6 +28,7 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private val scope = MainScope()
 
     init {
+        Fonts.load(context)
         setZOrderOnTop(true)
         setEGLContextClientVersion(2)
         setRenderer(this)
@@ -77,7 +78,7 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
     private fun text(w: Int, h: Int, title: String, body: String, size: Float): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
-        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = size; typeface = Typeface.DEFAULT_BOLD }
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = size; typeface = Typeface.create(Fonts.face, Typeface.BOLD) }
         val art = if (body.isNotEmpty()) logo else null
         if (art != null) {
             val s = minOf(460f / art.width, 200f / art.height)
@@ -85,7 +86,7 @@ private class PageView(context: Context) : GLSurfaceView(context), GLSurfaceView
         } else c.drawText(TextUtils.ellipsize(title, p, w - 40f, TextUtils.TruncateAt.END).toString(), 20f, if (body.isEmpty()) size + 12f else 190f, p)
         if (body.isNotEmpty()) {
             p.textSize = 30f
-            p.typeface = Typeface.DEFAULT
+            p.typeface = Fonts.face
             val head = body.substringBefore('\n')
             var x = 20f
             head.split("  ").filter { it.isNotBlank() }.forEach { part ->
